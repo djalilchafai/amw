@@ -83,8 +83,9 @@ The site contains the latest edition (`index.html`) and a dated archive
 bulletin updates its edition. If a feed cannot be read or is truncated,
 the previous edition stays online and the command reports the failure.
 
-Higher-scoring titles are darker. Hover over a title or focus it with the
-keyboard to see its score out of 5. Scores of 4/5 and 5/5 are bold in the tooltip.
+Higher-scoring titles are darker and have a longer filled bar beside them.
+Hover over a title or focus it with the keyboard to see its score out of 5.
+Scores of 4/5 and 5/5 are bold in the tooltip.
 **Fiche** opens the arXiv record, and **HTML** opens the full text in HTML.
 The **Abstract** button opens the abstract, and the **PDF** link downloads
 the file from arXiv in the browser.
