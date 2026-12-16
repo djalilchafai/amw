@@ -89,6 +89,8 @@ Scores of 4/5 and 5/5 are bold in the tooltip.
 **Fiche** opens the arXiv record, and **HTML** opens the full text in HTML.
 The **Abstract** button opens the abstract, and the **PDF** link downloads
 the file from arXiv in the browser.
+MathJax renders TeX formulas in paper titles and abstracts. The browser loads
+MathJax from jsDelivr when it opens an edition with papers.
 AMW applies the filename convention from the Bash alias `a` (`arXivID2PDF.py`)
 to the feed metadata, producing `Family names - Title - arXiv_ID.pdf`.
 If the direct download fails, the page offers to open the PDF on arXiv.

@@ -111,6 +111,24 @@ class PublicationTest(unittest.TestCase):
         self.assertEqual(home.read_bytes(), previous)
         self.assertFalse((self.output / "archives/2026-12-17.html").exists())
 
+    def test_mathjax_in_published_paper_titles_and_abstracts(self):
+        atom = amw.NS["a"]
+        article = entry(CATEGORIES[0], "2026-12-16")
+        article.find(f"{{{atom}}}title").text = r"Sample topic and test subject for $\alpha < \beta$"
+        article.find(f"{{{atom}}}summary").text = r"An identity \[x^2 + y^2 = z^2\] and \(x > 0\)."
+        self.publish([article])
+
+        for path in ("index.html", "archives/2026-12-16.html"):
+            with self.subTest(path=path):
+                document = (self.output / path).read_text()
+                self.assertIn(r"$\alpha &lt; \beta$", document)
+                self.assertIn(r'hidden>An identity \[x^2 + y^2 = z^2\] and \(x &gt; 0\).', document)
+                self.assertIn('elements: [".paper-title", ".abstract"]', document)
+                self.assertIn('[["$", "$"]]', document)
+                self.assertIn("mathjax@4.1.3/tex-chtml.js", document)
+        listing = (self.output / "archives/index.html").read_text()
+        self.assertNotIn("tex-chtml.js", listing)
+
     def test_latex_accents_preserve_math_commands(self):
         source = r'Micha\l{} Zwierzy\'nski, G\"{o}del, Fran{\c{c}}ois, \v S, \'{\i}; $\alpha+\nabla$'
         expected = r'Michał Zwierzyński, Gödel, François, Š, í; $\alpha+\nabla$'

@@ -67,7 +67,21 @@ article p { margin: .25rem 0; }
                   border-radius: .3rem; padding: .12em .5em; font: inherit; cursor: pointer; }
 .summary-toggle:hover { background: #dce8df; }
 p.abstract { max-width: 95ch; margin-top: .55rem; }
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; }
 .meta { color: #40564e; font-size: .9rem; }
+"""
+
+MATHJAX = """<script>
+window.MathJax = {
+    loader: {load: ["ui/safe"]},
+    tex: {inlineMath: {"[+]": [["$", "$"]]}},
+    startup: {elements: [".paper-title", ".abstract"]},
+    options: {
+        safeOptions: {allow: {URLs: "none", classes: "none", cssIDs: "none", styles: "none"}}
+    }
+};
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@4.1.3/tex-chtml.js"></script>
 """
 
 PAPER_SCRIPT = """
@@ -116,8 +130,9 @@ document.addEventListener("click", async (event) => {
 """
 
 
-def page(title, heading, body, navigation, downloads=False, home="./", edition=False):
-    script = f"<script>{PAPER_SCRIPT}</script>" if downloads else ""
+def page(title, heading, body, navigation, has_papers=False, home="./", edition=False):
+    script = f"<script>{PAPER_SCRIPT}</script>" if has_papers else ""
+    mathjax = MATHJAX if has_papers else ""
     edition_heading = f'<h2 class="edition-heading">{heading}</h2>\n' if edition else ""
     main_heading = "" if edition else f"<h2>{heading}</h2>\n"
     return f"""<!doctype html>
@@ -127,7 +142,7 @@ def page(title, heading, body, navigation, downloads=False, home="./", edition=F
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AMW - {title}</title>
 <style>{STYLE}</style>
-</head>
+{mathjax}</head>
 <body>
 <header>
 <nav aria-label="Navigation">
@@ -242,7 +257,7 @@ def publish(output_dir, fetch_entries, select_papers):
         heading = f'Edition for <time datetime="{day}">{day}</time>'
         write_page(archives / f"{day}.html", page(
             day, heading, body, archive_navigation(previous=previous),
-            downloads=bool(papers), home="../", edition=True))
+            has_papers=bool(papers), home="../", edition=True))
         if previous:
             path = archives / f"{previous}.html"
             older = ordered_days[2] if len(ordered_days) > 2 else None
@@ -260,7 +275,7 @@ def publish(output_dir, fetch_entries, select_papers):
             day, heading, body, f'<a href="archives/{day}.html">Permalink</a>'
                                '<a href="archives/">Archives</a>'
                                + edition_pager(previous=previous, prefix="archives/"),
-            downloads=bool(papers), edition=True))
+            has_papers=bool(papers), edition=True))
         print(f"Published the {day} edition to {output_dir} ({len(papers)} papers).")
     finally:
         os.close(directory)
