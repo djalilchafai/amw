@@ -33,13 +33,14 @@ h1 { font-size: 1.25rem; margin: 0; }
 h1 a { color: inherit; text-decoration: none; }
 h1 a:hover { text-decoration: underline; }
 h2 { font-size: 1.55rem; margin: .7em 0 .6em; }
+.edition-heading { font-size: 1rem; margin: 0; }
 h3 { font-size: 1.35rem; margin: 0 0 .5rem; }
-h3[data-score="0"] { color: #686868; }
-h3[data-score="1"] { color: #595959; }
-h3[data-score="2"] { color: #4a4a4a; }
-h3[data-score="3"] { color: #3b3b3b; }
-h3[data-score="4"] { color: #282828; }
-h3[data-score="5"] { color: #111111; }
+h3[data-score="0"] { color: #707070; }
+h3[data-score="1"] { color: #5c5c5c; }
+h3[data-score="2"] { color: #464646; }
+h3[data-score="3"] { color: #303030; }
+h3[data-score="4"] { color: #181818; }
+h3[data-score="5"] { color: #000000; }
 .paper-title { position: relative; display: inline-block; }
 .paper-score { position: absolute; z-index: 1; inset-block-end: 100%; inset-inline-start: 0;
                visibility: hidden; width: max-content; padding: .2rem .45rem;
@@ -51,6 +52,7 @@ a:focus-visible, button:focus-visible, .paper-title:focus-visible {
     outline: 2px solid currentColor; outline-offset: 3px;
 }
 article { border-top: 1px solid #c8d1c9; padding: .8rem 0; overflow-wrap: anywhere; }
+main > article:first-child { border-top: 0; }
 article p { margin: .25rem 0; }
 .paper-links { display: flex; flex-wrap: wrap; align-items: baseline;
                gap: .25rem 1rem; margin-top: .45rem; }
@@ -107,8 +109,10 @@ document.addEventListener("click", async (event) => {
 """
 
 
-def page(title, heading, body, navigation, downloads=False, home="./"):
+def page(title, heading, body, navigation, downloads=False, home="./", edition=False):
     script = f"<script>{PAPER_SCRIPT}</script>" if downloads else ""
+    edition_heading = f'<h2 class="edition-heading">{heading}</h2>\n' if edition else ""
+    main_heading = "" if edition else f"<h2>{heading}</h2>\n"
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -121,13 +125,12 @@ def page(title, heading, body, navigation, downloads=False, home="./"):
 <header>
 <nav aria-label="Navigation">
 <h1><a href="{home}">arXiv Math Watch</a></h1>
-<div class="nav-links">{navigation}</div>
+{edition_heading}<div class="nav-links">{navigation}</div>
 <a class="repo-link" href="https://github.com/djalilchafai/amw">GitHub</a>
 </nav>
 </header>
 <main>
-<h2>{heading}</h2>
-{body}
+{main_heading}{body}
 </main>
 {script}
 </body>
@@ -232,7 +235,7 @@ def publish(output_dir, fetch_entries, select_papers):
         heading = f'Edition for <time datetime="{day}">{day}</time>'
         write_page(archives / f"{day}.html", page(
             day, heading, body, archive_navigation(previous=previous),
-            downloads=bool(papers), home="../"))
+            downloads=bool(papers), home="../", edition=True))
         if previous:
             path = archives / f"{previous}.html"
             older = ordered_days[2] if len(ordered_days) > 2 else None
@@ -250,7 +253,7 @@ def publish(output_dir, fetch_entries, select_papers):
             day, heading, body, f'<a href="archives/{day}.html">Permalink</a>'
                                '<a href="archives/">Archives</a>'
                                + edition_pager(previous=previous, prefix="archives/"),
-            downloads=bool(papers)))
+            downloads=bool(papers), edition=True))
         print(f"Published the {day} edition to {output_dir} ({len(papers)} papers).")
     finally:
         os.close(directory)

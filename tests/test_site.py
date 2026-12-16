@@ -61,6 +61,12 @@ class PublicationTest(unittest.TestCase):
         self.assertIn("<title>AMW - 2026-12-16</title>", home)
         self.assertIn("<title>AMW - 2026-12-15</title>", archive)
         self.assertIn("<title>AMW - Archives</title>", listing)
+        for document, day in ((home, "2026-12-16"), (archive, "2026-12-15")):
+            nav = document.split('<nav aria-label="Navigation">', 1)[1].split("</nav>", 1)[0]
+            self.assertIn(f'<h2 class="edition-heading">Edition for <time datetime="{day}">'
+                          f'{day}</time></h2>', nav)
+            self.assertEqual(document.count("Edition for "), 1)
+        self.assertIn("<main>\n<h2>Archives</h2>", listing)
         for document in (home, archive, latest, listing):
             self.assertIn('href="https://github.com/djalilchafai/amw">GitHub</a>', document)
         for category in CATEGORIES:
