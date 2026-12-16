@@ -95,7 +95,10 @@ class PublicationTest(unittest.TestCase):
         self.assertIn('href="https://arxiv.org/html/2612.00001">HTML</a>', metadata)
         self.assertIn('href="https://arxiv.org/pdf/2612.00001"', metadata)
         self.assertIn('aria-controls="abstract-2612.00001" aria-expanded="false">Abstract', metadata)
-        self.assertLess(metadata.index(">Abstract</button>"), metadata.index(">example.A</span>"))
+        positions = [metadata.index(label) for label in (
+            ">Abstract</button>", ">PDF</a>", ">HTML</a>", ">Fiche</a>", ">example.A</span>",
+        )]
+        self.assertEqual(positions, sorted(positions))
         self.assertIn('<p class="abstract" id="abstract-2612.00001" hidden>A &lt; B</p>', archive)
 
     def test_incomplete_or_stale_feed_preserves_latest_edition(self):

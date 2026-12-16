@@ -152,10 +152,10 @@ def paper_html(paper):
 <h3 data-score="{paper["score"]}"><span class="paper-title" tabindex="0" aria-describedby="score-{arxiv_id}">{title}<span class="paper-score" id="score-{arxiv_id}" role="tooltip">{score}</span></span></h3>
 <p>{authors}</p>
 <div class="paper-links">
-<a href="https://arxiv.org/abs/{arxiv_id}">Fiche</a>
-<a href="https://arxiv.org/html/{arxiv_id}">HTML</a>
-<a href="https://arxiv.org/pdf/{arxiv_id}" data-filename="{filename}">PDF</a>
 <button type="button" class="summary-toggle" aria-controls="abstract-{arxiv_id}" aria-expanded="false">Abstract</button>
+<a href="https://arxiv.org/pdf/{arxiv_id}" data-filename="{filename}">PDF</a>
+<a href="https://arxiv.org/html/{arxiv_id}">HTML</a>
+<a href="https://arxiv.org/abs/{arxiv_id}">Fiche</a>
 <span class="meta">{categories}</span>
 <span role="status"></span>
 </div>
