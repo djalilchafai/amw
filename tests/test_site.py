@@ -7,7 +7,7 @@ from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 import amw
-from site_output import publish
+from site_output import paper_html, publish
 
 
 CATEGORIES = ("example.A", "example.B", "example.C", "example.D")
@@ -100,6 +100,16 @@ class PublicationTest(unittest.TestCase):
         source = r'Micha\l{} Zwierzy\'nski, G\"{o}del, Fran{\c{c}}ois, \v S, \'{\i}; $\alpha+\nabla$'
         expected = r'Michał Zwierzyński, Gödel, François, Š, í; $\alpha+\nabla$'
         self.assertEqual(amw.clean(source), expected)
+
+    def test_only_high_scores_are_bold(self):
+        paper, = self.select([entry(CATEGORIES[0], "2026-12-16")])
+        for score in range(6):
+            with self.subTest(score=score):
+                rendered = paper_html({**paper, "score": score})
+                value = f"{score}/5"
+                if score >= 4:
+                    value = f"<strong>{value}</strong>"
+                self.assertIn(f'<span class="meta">Score {value}</span>', rendered)
 
 
 if __name__ == "__main__":
