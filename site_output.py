@@ -1,0 +1,171 @@
+"""Publication HTML et archives d'arXiv Math Watch."""
+
+import datetime as dt
+import fcntl
+import html
+import os
+from pathlib import Path
+import re
+import tempfile
+from urllib.parse import quote
+
+from pdf_names import pdf_filename
+
+
+STYLE = """
+* { box-sizing: border-box; }
+:root { color-scheme: light; background: #f7f5ef; color: #202b29; }
+body { max-width: 52rem; margin: auto; padding: 2rem 1.25rem 4rem;
+       font: 1rem/1.6 system-ui, sans-serif; }
+header { border-bottom: 2px solid #29554b; padding-bottom: 1rem; }
+nav { display: flex; flex-wrap: wrap; gap: .5rem 1.4rem; }
+h1, h2, h3 { font-family: Georgia, serif; line-height: 1.2; }
+h1 { font-size: clamp(2.3rem, 7vw, 4rem); margin: .55em 0 .25em; }
+h2 { font-size: 1.8rem; }
+h3 { font-size: 1.35rem; margin: 0 0 .5rem; }
+a { color: #1a584a; text-underline-offset: .17em; }
+a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+article { border-top: 1px solid #c8d1c9; padding: 1.2rem 0; overflow-wrap: anywhere; }
+article p { margin: .45rem 0; }
+.meta { color: #40564e; font-size: .9rem; }
+"""
+
+DOWNLOAD_SCRIPT = """
+document.addEventListener("click", async (event) => {
+    const link = event.target.closest("a[data-filename]");
+    if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey ||
+        event.shiftKey || event.altKey || event.button !== 0) return;
+
+    event.preventDefault();
+    if (link.getAttribute("aria-busy") === "true") return;
+    const status = link.parentElement.querySelector("[role=status]");
+    link.setAttribute("aria-busy", "true");
+    status.textContent = "Préparation du PDF…";
+    try {
+        const response = await fetch(link.href, {credentials: "omit"});
+        if (!response.ok || !response.headers.get("content-type")?.startsWith("application/pdf")) {
+            throw new Error("PDF indisponible");
+        }
+        const url = URL.createObjectURL(await response.blob());
+        const download = document.createElement("a");
+        download.href = url;
+        download.download = link.dataset.filename;
+        document.body.append(download);
+        download.click();
+        download.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        status.textContent = "";
+    } catch {
+        status.textContent = "Téléchargement indisponible. ";
+        const direct = document.createElement("a");
+        direct.href = link.href;
+        direct.textContent = "Ouvrir le PDF sur arXiv";
+        status.append(direct);
+    } finally {
+        link.removeAttribute("aria-busy");
+    }
+});
+"""
+
+
+def page(title, heading, body, navigation, downloads=False):
+    script = f"<script>{DOWNLOAD_SCRIPT}</script>" if downloads else ""
+    return f"""<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title} · arXiv Math Watch</title>
+<style>{STYLE}</style>
+</head>
+<body>
+<header>
+<nav aria-label="Navigation">{navigation}</nav>
+<h1>arXiv Math Watch</h1>
+</header>
+<main>
+<h2>{heading}</h2>
+{body}
+</main>
+{script}
+</body>
+</html>
+"""
+
+
+def paper_html(paper):
+    arxiv_id = quote(paper["id"], safe="/")
+    title = html.escape(paper["title"])
+    authors = html.escape(paper["authors"])
+    categories = html.escape(paper["categories"])
+    summary = html.escape(paper["summary"])
+    filename = html.escape(pdf_filename(paper["author_names"], paper["title"], paper["id"]))
+    return f"""<article lang="en">
+<h3><a href="https://arxiv.org/abs/{arxiv_id}">{title}</a></h3>
+<p>{authors}</p>
+<p class="meta">{categories}</p>
+<p>{summary}</p>
+<p lang="fr"><a href="https://arxiv.org/pdf/{arxiv_id}" data-filename="{filename}">Télécharger le PDF</a>
+<span role="status"></span></p>
+</article>"""
+
+
+def write_page(path, content):
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                     prefix=f".{path.name}.", delete=False) as file:
+        temporary = Path(file.name)
+        try:
+            file.write(content)
+            file.close()
+            temporary.chmod(0o644)
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def publish(output_dir, fetch_entries, select_papers):
+    output_dir.mkdir(parents=True, exist_ok=True)
+    directory = os.open(output_dir, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise RuntimeError("une autre publication AMW est en cours") from error
+
+        entries, failed = fetch_entries()
+        if failed:
+            raise RuntimeError(f"édition non publiée, flux incomplets : {', '.join(failed)}")
+
+        atom = "{http://www.w3.org/2005/Atom}"
+        dated_entries = [(entry.findtext(f"{atom}published", "")[:10], entry) for entry in entries]
+        dates = [date for date, _ in dated_entries if re.fullmatch(r"\d{4}-\d{2}-\d{2}", date)]
+        if not dates:
+            print("Aucune nouvelle édition datée dans les flux arXiv.")
+            return
+        day = dt.date.fromisoformat(max(dates)).isoformat()
+
+        archives = output_dir / "archives"
+        days = {path.stem for path in archives.glob("*.html")
+                if re.fullmatch(r"\d{4}-\d{2}-\d{2}", path.stem)}
+        if days and day < max(days):
+            print(f"L’édition reçue ({day}) précède la dernière archive ({max(days)}).")
+            return
+
+        papers = select_papers(entry for date, entry in dated_entries if date == day)
+        body = "\n".join(map(paper_html, papers)) or "<p>Aucun article retenu pour cette édition.</p>"
+        archives.mkdir(exist_ok=True)
+        days.add(day)
+        listing = "\n".join(f'<li><a href="{date}.html">{date}</a></li>'
+                            for date in sorted(days, reverse=True))
+        heading = f'Édition du <time datetime="{day}">{day}</time>'
+        write_page(archives / f"{day}.html", page(
+            day, heading, body, '<a href="../">Dernière édition</a><a href="./">Archives</a>',
+            downloads=bool(papers)))
+        write_page(archives / "index.html", page(
+            "Archives", "Archives", f"<ul>{listing}</ul>", '<a href="../">Dernière édition</a>'))
+        write_page(output_dir / "index.html", page(
+            day, heading, body, f'<a href="archives/{day}.html">Lien permanent</a>'
+                               '<a href="archives/">Archives</a>', downloads=bool(papers)))
+        print(f"Édition du {day} publiée dans {output_dir} ({len(papers)} articles).")
+    finally:
+        os.close(directory)

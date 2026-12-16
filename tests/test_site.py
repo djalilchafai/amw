@@ -1,0 +1,83 @@
+import json
+from functools import partial
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+import xml.etree.ElementTree as ET
+
+import amw
+from site_output import publish
+
+
+CATEGORIES = ("example.A", "example.B", "example.C", "example.D")
+
+
+def entry(category, day, number=1):
+    return ET.fromstring(f"""
+        <entry xmlns="{amw.NS['a']}" xmlns:arxiv="{amw.NS['arxiv']}" xmlns:dc="{amw.NS['dc']}">
+            <id>oai:arXiv.org:2612.{number:05}v1</id>
+            <title>Sample topic &amp; test subject &lt;script&gt;</title>
+            <summary>A &lt; B</summary>
+            <published>{day}T00:00:00-05:00</published>
+            <dc:creator>Émile de la Vallée, Léa Rivière</dc:creator>
+            <category term="{category}"/>
+            <arxiv:announce_type>new</arxiv:announce_type>
+        </entry>
+    """)
+
+
+class PublicationTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        self.output = root / "site"
+        config = root / "settings.json"
+        config.write_text(json.dumps({
+            "categories": CATEGORIES,
+            "bonus_categories": [],
+            "high_keywords": ["sample topic", "test subject"],
+            "medium_keywords": [],
+            "authors": [],
+        }))
+        self.select = partial(amw.select_papers, rules=amw.Selection(config))
+
+    def publish(self, entries, failed=()):
+        with patch("sys.stdout"):
+            publish(self.output, lambda: (entries, failed), self.select)
+
+    def test_latest_edition_and_archives(self):
+        entries = [entry(category, "2026-12-15", number)
+                   for number, category in enumerate(CATEGORIES, start=1)]
+        entries.append(entry("example.Out", "2026-12-15", 5))
+        self.publish(entries)
+        self.publish([entry(CATEGORIES[1], "2026-12-16", 6)])
+
+        home = (self.output / "index.html").read_text()
+        archive = (self.output / "archives/2026-12-15.html").read_text()
+        listing = (self.output / "archives/index.html").read_text()
+        for category in CATEGORIES:
+            self.assertIn(category, archive)
+        self.assertNotIn("example.Out", archive)
+        self.assertIn('href="archives/2026-12-16.html"', home)
+        self.assertIn('href="../"', archive)
+        self.assertLess(listing.index("2026-12-16.html"), listing.index("2026-12-15.html"))
+        self.assertIn('href="https://arxiv.org/pdf/2612.00001"', archive)
+        self.assertIn('data-filename="de la Vallée Rivière - Sample topic &amp; test subject '
+                      'script - arXiv_2612.00001.pdf"', archive)
+        self.assertIn("A &lt; B", archive)
+
+    def test_incomplete_or_stale_feed_preserves_latest_edition(self):
+        self.publish([entry(CATEGORIES[1], "2026-12-16")])
+        home = self.output / "index.html"
+        previous = home.read_bytes()
+        with self.assertRaisesRegex(RuntimeError, "flux incomplets"):
+            self.publish([entry(CATEGORIES[1], "2026-12-17")], ["math"])
+        self.publish([entry(CATEGORIES[1], "2026-12-15")])
+        self.assertEqual(home.read_bytes(), previous)
+        self.assertFalse((self.output / "archives/2026-12-17.html").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
