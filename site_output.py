@@ -22,6 +22,7 @@ nav, .nav-links { display: flex; align-items: center; flex-wrap: wrap; gap: .4re
 nav { gap: .45rem 1rem; }
 .nav-links, .repo-link { font-size: .9rem; }
 .repo-link { margin-left: auto; }
+.edition-pager { display: inline-flex; gap: .35rem; }
 .nav-arrow { display: inline-grid; place-items: center; min-width: 2.35rem;
              min-height: 2rem; border: 1px solid #b3c2b9; border-radius: .3rem;
              background: #e8eee8; font-size: 1.15rem; text-decoration: none; }
@@ -141,18 +142,24 @@ def paper_html(paper):
 </article>"""
 
 
-def archive_navigation(previous=None, following=None):
-    links = ['<a class="nav-arrow" href="./" aria-label="Toutes les éditions" '
-             'title="Toutes les éditions">↑</a>']
-    for neighbor, label, arrow, relation in ((previous, "Édition précédente", "←", "prev"),
-                                             (following, "Édition suivante", "→", "next")):
+def edition_pager(previous=None, following=None, prefix=""):
+    links = []
+    for neighbor, label, triangle, relation in ((previous, "Édition précédente", "◀", "prev"),
+                                                (following, "Édition suivante", "▶", "next")):
         if neighbor:
-            links.append(f'<a class="nav-arrow" href="{neighbor}.html" rel="{relation}" '
-                         f'aria-label="{label}" title="{label}">{arrow}</a>')
+            links.append(f'<a class="nav-arrow" href="{prefix}{neighbor}.html" rel="{relation}" '
+                         f'aria-label="{label}" title="{label}">{triangle}</a>')
         else:
             links.append(f'<span class="nav-arrow" aria-disabled="true" '
-                         f'aria-label="{label}" title="{label}">{arrow}</span>')
-    return "".join(links)
+                         f'aria-label="{label} indisponible" title="{label} indisponible">'
+                         f'{triangle}</span>')
+    return ('<span class="edition-pager" role="group" aria-label="Parcourir les éditions">'
+            + "".join(links) + "</span>")
+
+
+def archive_navigation(previous=None, following=None):
+    return ('<a class="nav-arrow" href="./" aria-label="Toutes les éditions" '
+            'title="Toutes les éditions">↑</a>' + edition_pager(previous, following))
 
 
 def write_page(path, content):
@@ -223,7 +230,9 @@ def publish(output_dir, fetch_entries, select_papers):
             'title="Dernière édition">↑</a>', home="../"))
         write_page(output_dir / "index.html", page(
             day, heading, body, f'<a href="archives/{day}.html">Lien permanent</a>'
-                               '<a href="archives/">Archives</a>', downloads=bool(papers)))
+                               '<a href="archives/">Archives</a>'
+                               + edition_pager(previous=previous, prefix="archives/"),
+            downloads=bool(papers)))
         print(f"Édition du {day} publiée dans {output_dir} ({len(papers)} articles).")
     finally:
         os.close(directory)
