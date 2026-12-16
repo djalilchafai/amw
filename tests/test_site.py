@@ -14,13 +14,13 @@ CATEGORIES = ("example.A", "example.B", "example.C", "example.D")
 
 
 def entry(category, day, number=1):
-    return ET.fromstring(f"""
+    return ET.fromstring(rf"""
         <entry xmlns="{amw.NS['a']}" xmlns:arxiv="{amw.NS['arxiv']}" xmlns:dc="{amw.NS['dc']}">
             <id>oai:arXiv.org:2612.{number:05}v1</id>
             <title>Sample topic &amp; test subject &lt;script&gt;</title>
             <summary>A &lt; B</summary>
             <published>{day}T00:00:00-05:00</published>
-            <dc:creator>Émile de la Vallée, Léa Rivière</dc:creator>
+            <dc:creator>Émile de la Vall\'ee, Léa Rivi\{chr(96)}ere</dc:creator>
             <category term="{category}"/>
             <arxiv:announce_type>new</arxiv:announce_type>
         </entry>
@@ -88,6 +88,11 @@ class PublicationTest(unittest.TestCase):
         self.publish([entry(CATEGORIES[1], "2026-12-15")])
         self.assertEqual(home.read_bytes(), previous)
         self.assertFalse((self.output / "archives/2026-12-17.html").exists())
+
+    def test_latex_accents_preserve_math_commands(self):
+        source = r'Micha\l{} Zwierzy\'nski, G\"{o}del, Fran{\c{c}}ois, \v S, \'{\i}; $\alpha+\nabla$'
+        expected = r'Michał Zwierzyński, Gödel, François, Š, í; $\alpha+\nabla$'
+        self.assertEqual(amw.clean(source), expected)
 
 
 if __name__ == "__main__":

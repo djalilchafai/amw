@@ -99,9 +99,36 @@ def feed_url(archive):
 # (on ignore les remplacements de versions).
 ANNOUNCE_TYPES = {"new", "cross"}
 
+TEX_ACCENTS = {
+    "\x60": "\u0300", "'": "\u0301", "^": "\u0302", "~": "\u0303",
+    "=": "\u0304", "u": "\u0306", ".": "\u0307", '"': "\u0308",
+    "r": "\u030a", "H": "\u030b", "v": "\u030c", "d": "\u0323",
+    "c": "\u0327", "k": "\u0328", "b": "\u0331",
+}
+TEX_LETTERS = {
+    "aa": "å", "AA": "Å", "ae": "æ", "AE": "Æ", "oe": "œ", "OE": "Œ",
+    "o": "ø", "O": "Ø", "l": "ł", "L": "Ł", "ss": "ß",
+}
+TEX_BASE = r"(?:[A-Za-z]|\\[ij](?![A-Za-z])(?:\{\})?)"
+TEX_ACCENT = re.compile(
+    r"(?P<group>\{)?\\(?P<accent>[\x60'^~=.\"]|[uvrHdckb](?=[\s{\\]))\s*"
+    rf"(?P<base>\{{\s*{TEX_BASE}\s*\}}|{TEX_BASE})(?(group)\}})"
+)
+TEX_LETTER = re.compile(
+    rf"(?P<group>\{{)?\\(?P<letter>{'|'.join(TEX_LETTERS)})(?![A-Za-z])(?:\{{\}})?(?(group)\}})"
+)
+
 
 def clean(s):
-    return re.sub(r"\s+", " ", s or "").strip()
+    def accented(match):
+        base = match["base"].strip("{} \t\r\n")
+        if base.startswith("\\"):
+            base = base[1]
+        return unicodedata.normalize("NFC", base + TEX_ACCENTS[match["accent"]])
+
+    text = TEX_ACCENT.sub(accented, s or "")
+    text = TEX_LETTER.sub(lambda match: TEX_LETTERS[match["letter"]], text)
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def score_paper(title, summary, categories, rules):
