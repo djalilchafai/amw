@@ -84,8 +84,9 @@ bulletin updates its edition. If a feed cannot be read or is truncated,
 the previous edition stays online and the command reports the failure.
 
 Each title is prefixed by its score out of 5. Scores of 4/5 and 5/5 are bold.
-Titles link to the arXiv HTML version. The **Abstract** button opens the
-abstract, and the **PDF** link downloads the file from arXiv in the browser.
+**Fiche** opens the arXiv record, and **HTML** opens the full text in HTML.
+The **Abstract** button opens the abstract, and the **PDF** link downloads
+the file from arXiv in the browser.
 AMW applies the filename convention from the Bash alias `a` (`arXivID2PDF.py`)
 to the feed metadata, producing `Family names - Title - arXiv_ID.pdf`.
 If the direct download fails, the page offers to open the PDF on arXiv.

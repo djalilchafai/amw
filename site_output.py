@@ -133,10 +133,11 @@ def paper_html(paper):
     if paper["score"] >= 4:
         score = f"<strong>{score}</strong>"
     return f"""<article lang="en">
-<h3><span class="paper-score">{score}</span> <a href="https://arxiv.org/html/{arxiv_id}">{title}</a></h3>
+<h3><span class="paper-score">{score}</span> {title}</h3>
 <p>{authors}</p>
 <div class="paper-links">
-<a href="https://arxiv.org/abs/{arxiv_id}">arXiv record</a>
+<a href="https://arxiv.org/abs/{arxiv_id}">Fiche</a>
+<a href="https://arxiv.org/html/{arxiv_id}">HTML</a>
 <a href="https://arxiv.org/pdf/{arxiv_id}" data-filename="{filename}">PDF</a>
 <button type="button" class="summary-toggle" aria-controls="abstract-{arxiv_id}" aria-expanded="false">Abstract</button>
 <span class="meta">{categories}</span>

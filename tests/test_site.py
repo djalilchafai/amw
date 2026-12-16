@@ -73,14 +73,15 @@ class PublicationTest(unittest.TestCase):
         self.assertIn('href="archives/2026-12-15.html" rel="prev"', home)
         self.assertIn('title="Next edition unavailable">▶</span>', home)
         self.assertLess(listing.index("2026-12-16.html"), listing.index("2026-12-15.html"))
-        self.assertIn('<h3><span class="paper-score">3/5</span> <a href="https://arxiv.org/html/2612.00001">', archive)
-        self.assertIn('href="https://arxiv.org/abs/2612.00001">arXiv record', archive)
+        self.assertIn('<h3><span class="paper-score">3/5</span> '
+                      'Sample topic &amp; test subject &lt;script&gt;</h3>', archive)
         self.assertIn('href="https://arxiv.org/pdf/2612.00001"', archive)
         self.assertIn('data-filename="de la Vallée Rivière - Sample topic &amp; test subject '
                       'script - arXiv_2612.00001.pdf"', archive)
         metadata = archive.split('<div class="paper-links">', 1)[1].split("</div>", 1)[0]
         self.assertIn('<span class="meta">example.A</span>', metadata)
-        self.assertIn('href="https://arxiv.org/abs/2612.00001"', metadata)
+        self.assertIn('href="https://arxiv.org/abs/2612.00001">Fiche</a>', metadata)
+        self.assertIn('href="https://arxiv.org/html/2612.00001">HTML</a>', metadata)
         self.assertIn('href="https://arxiv.org/pdf/2612.00001"', metadata)
         self.assertIn('aria-controls="abstract-2612.00001" aria-expanded="false">Abstract', metadata)
         self.assertLess(metadata.index(">Abstract</button>"), metadata.index(">example.A</span>"))
@@ -109,7 +110,7 @@ class PublicationTest(unittest.TestCase):
                 value = f"{score}/5"
                 if score >= 4:
                     value = f"<strong>{value}</strong>"
-                self.assertIn(f'<h3><span class="paper-score">{value}</span> <a', rendered)
+                self.assertIn(f'<h3><span class="paper-score">{value}</span> Sample topic', rendered)
 
 
 if __name__ == "__main__":
