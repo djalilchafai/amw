@@ -20,7 +20,8 @@ body { max-width: 76rem; margin: auto; padding: .8rem clamp(.75rem, 2vw, 1.35rem
 header { border-bottom: 2px solid #29554b; padding-bottom: .5rem; }
 nav, .nav-links { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .8rem; }
 nav { gap: .45rem 1rem; }
-.nav-links { font-size: .9rem; }
+.nav-links, .repo-link { font-size: .9rem; }
+.repo-link { margin-left: auto; }
 .nav-arrow { display: inline-grid; place-items: center; min-width: 2.35rem;
              min-height: 2rem; border: 1px solid #b3c2b9; border-radius: .3rem;
              background: #e8eee8; font-size: 1.15rem; text-decoration: none; }
@@ -106,6 +107,7 @@ def page(title, heading, body, navigation, downloads=False, home="./"):
 <nav aria-label="Navigation">
 <h1><a href="{home}">arXiv Math Watch</a></h1>
 <div class="nav-links">{navigation}</div>
+<a class="repo-link" href="https://github.com/djalilchafai/amw">GitHub</a>
 </nav>
 </header>
 <main>

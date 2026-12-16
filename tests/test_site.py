@@ -58,6 +58,8 @@ class PublicationTest(unittest.TestCase):
         archive = (self.output / "archives/2026-12-15.html").read_text()
         latest = (self.output / "archives/2026-12-16.html").read_text()
         listing = (self.output / "archives/index.html").read_text()
+        for document in (home, archive, latest, listing):
+            self.assertIn('href="https://github.com/djalilchafai/amw">GitHub</a>', document)
         for category in CATEGORIES:
             self.assertIn(category, archive)
         self.assertNotIn("example.Out", archive)
