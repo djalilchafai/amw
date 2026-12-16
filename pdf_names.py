@@ -1,4 +1,4 @@
-"""Règles de nommage reprises de arXivID2PDF.py (alias Bash a)."""
+"""PDF filename conventions from arXivID2PDF.py (Bash alias a)."""
 
 import re
 import unicodedata

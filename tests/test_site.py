@@ -65,32 +65,32 @@ class PublicationTest(unittest.TestCase):
         self.assertNotIn("example.Out", archive)
         self.assertIn('href="archives/2026-12-16.html"', home)
         self.assertIn('<nav aria-label="Navigation">\n<h1><a href="../">arXiv Math Watch</a>', archive)
-        self.assertIn('href="./" aria-label="Toutes les éditions"', archive)
+        self.assertIn('href="./" aria-label="All editions"', archive)
         self.assertIn('href="2026-12-16.html" rel="next"', archive)
         self.assertIn('href="2026-12-15.html" rel="prev"', latest)
-        self.assertIn('title="Édition suivante">▶</a>', archive)
-        self.assertIn('title="Édition précédente">◀</a>', latest)
+        self.assertIn('title="Next edition">▶</a>', archive)
+        self.assertIn('title="Previous edition">◀</a>', latest)
         self.assertIn('href="archives/2026-12-15.html" rel="prev"', home)
-        self.assertIn('title="Édition suivante indisponible">▶</span>', home)
+        self.assertIn('title="Next edition unavailable">▶</span>', home)
         self.assertLess(listing.index("2026-12-16.html"), listing.index("2026-12-15.html"))
-        self.assertIn('<h3><a href="https://arxiv.org/html/2612.00001">', archive)
-        self.assertIn('href="https://arxiv.org/abs/2612.00001">Fiche arXiv', archive)
+        self.assertIn('<h3><span class="paper-score">3/5</span> <a href="https://arxiv.org/html/2612.00001">', archive)
+        self.assertIn('href="https://arxiv.org/abs/2612.00001">arXiv record', archive)
         self.assertIn('href="https://arxiv.org/pdf/2612.00001"', archive)
         self.assertIn('data-filename="de la Vallée Rivière - Sample topic &amp; test subject '
                       'script - arXiv_2612.00001.pdf"', archive)
-        metadata = archive.split('<div class="paper-links" lang="fr">', 1)[1].split("</div>", 1)[0]
+        metadata = archive.split('<div class="paper-links">', 1)[1].split("</div>", 1)[0]
         self.assertIn('<span class="meta">example.A</span>', metadata)
-        self.assertIn('<span class="meta">Score 3/5</span>', metadata)
         self.assertIn('href="https://arxiv.org/abs/2612.00001"', metadata)
         self.assertIn('href="https://arxiv.org/pdf/2612.00001"', metadata)
-        self.assertIn('aria-controls="abstract-2612.00001" aria-expanded="false">Résumé', metadata)
+        self.assertIn('aria-controls="abstract-2612.00001" aria-expanded="false">Abstract', metadata)
+        self.assertLess(metadata.index(">Abstract</button>"), metadata.index(">example.A</span>"))
         self.assertIn('<p class="abstract" id="abstract-2612.00001" hidden>A &lt; B</p>', archive)
 
     def test_incomplete_or_stale_feed_preserves_latest_edition(self):
         self.publish([entry(CATEGORIES[1], "2026-12-16")])
         home = self.output / "index.html"
         previous = home.read_bytes()
-        with self.assertRaisesRegex(RuntimeError, "flux incomplets"):
+        with self.assertRaisesRegex(RuntimeError, "incomplete feeds"):
             self.publish([entry(CATEGORIES[1], "2026-12-17")], ["math"])
         self.publish([entry(CATEGORIES[1], "2026-12-15")])
         self.assertEqual(home.read_bytes(), previous)
@@ -109,7 +109,7 @@ class PublicationTest(unittest.TestCase):
                 value = f"{score}/5"
                 if score >= 4:
                     value = f"<strong>{value}</strong>"
-                self.assertIn(f'<span class="meta">Score {value}</span>', rendered)
+                self.assertIn(f'<h3><span class="paper-score">{value}</span> <a', rendered)
 
 
 if __name__ == "__main__":

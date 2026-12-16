@@ -1,26 +1,26 @@
 # AMW — arXiv Math Watch
 
-Veille des annonces arXiv en mathématiques. AMW classe les nouveautés et les
-soumissions croisées par pertinence et place d’abord les articles des auteurs
-suivis. Les catégories, mots-clés et auteurs se règlent dans un fichier JSON
-local, conservé hors du dépôt et du site publié.
-[`settings.example.json`](settings.example.json) illustre une veille fictive
-en logique avec des noms d’auteurs inventés.
+AMW monitors arXiv announcements in mathematics. It ranks new submissions and
+cross-listings by relevance and puts papers by followed authors first. Categories,
+keywords, and authors are configured in a local JSON file outside both the
+repository and the published site.
+[`settings.example.json`](settings.example.json) shows a fictional watchlist
+for logic with invented author names.
 
-- `categories` détermine les catégories prises en compte par le score.
-- `bonus_categories` ajoute un point au score des articles concernés.
-- `high_keywords` et `medium_keywords` définissent les deux niveaux de mots-clés.
-  Un astérisque final indique un préfixe.
-- `authors` contient les auteurs suivis, au format « Prénom Nom ».
+- `categories` lists the arXiv categories eligible for keyword scoring.
+- `bonus_categories` adds one point to eligible papers in these categories.
+- `high_keywords` and `medium_keywords` define the two keyword priority levels.
+  A trailing asterisk matches a word prefix.
+- `authors` lists followed authors in “Given name Family name” format.
 
-AMW requiert Python 3.9 ou ultérieur sur un système Unix. Il utilise uniquement
-la bibliothèque standard.
+AMW requires Python 3.9 or later on a Unix-like system. It uses only the standard
+library.
 
 ## Installation
 
-Exécuter les commandes avec le compte qui lancera la veille. Le dépôt est
-installé dans `~/.local/opt/amw`. Les réglages et le journal ont chacun un
-répertoire accessible au seul propriétaire.
+Run these commands as the account that will run AMW. The repository is cloned
+to `~/.local/opt/amw`. The settings and log directories are accessible only to
+their owner.
 
 ```sh
 install -d "$HOME/.local/opt"
@@ -31,19 +31,17 @@ touch "$HOME/.local/state/amw/cron.log"
 chmod 0600 "$HOME/.local/state/amw/cron.log"
 ```
 
-Modifier `~/.config/amw/settings.json` pour choisir les catégories, mots-clés
-et auteurs. Pour un premier essai dans le terminal, lancer la veille sans
-`--output-dir`.
+Edit `~/.config/amw/settings.json` to choose your categories, keywords, and
+authors. For a first run in the terminal, omit `--output-dir`.
 
 ```sh
 /usr/bin/python3 "$HOME/.local/opt/amw/amw.py" --config "$HOME/.config/amw/settings.json"
 ```
 
-Avec un serveur web sur la même machine, créer le répertoire public, par
-exemple `/srv/www/amw`, et configurer le serveur pour le servir à l’adresse
-`/amw/`. Le compte de la veille en est propriétaire et le serveur web peut
-le lire. Vérifier aussi que le serveur web peut traverser les répertoires
-parents.
+If the web server runs on the same machine, create a public output directory,
+such as `/srv/www/amw`, and configure the server to serve it at `/amw/`.
+The AMW account owns the directory. The web server needs read access to the
+pages and permission to traverse the parent directories.
 
 ```sh
 sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 0755 /srv/www/amw
@@ -52,43 +50,47 @@ umask 022
   --config "$HOME/.config/amw/settings.json" --output-dir /srv/www/amw
 ```
 
-| Fichier ou répertoire | Droits | Accès |
+| File or directory | Mode | Access |
 |---|---|---|
-| `~/.config/amw/` et `~/.local/state/amw/` | `0700` | Propriétaire uniquement |
-| `settings.json` et `cron.log` | `0600` | Lecture et écriture par le propriétaire |
-| Répertoire web et sous-répertoire `archives/` | `0755` | Écriture par le propriétaire, lecture et traversée par le serveur web |
-| Pages HTML générées | `0644` | Écriture par le propriétaire, lecture par le serveur web |
+| `~/.config/amw/` and `~/.local/state/amw/` | `0700` | Owner only |
+| `settings.json` and `cron.log` | `0600` | Owner read and write |
+| Web directory and `archives/` | `0755` | Owner write, web server read and traverse |
+| Generated HTML pages | `0644` | Owner write, web server read |
 
-## Mise à jour quotidienne avec cron
+## Daily updates with cron
 
-Ouvrir `crontab -e` avec le compte qui lance la veille. Ajouter la ligne
-suivante pour une publication quotidienne à 6 h 31 dans le fuseau horaire
-du serveur. Adapter `/usr/bin/python3` si nécessaire.
+Open `crontab -e` as the AMW account and add the following line to publish
+daily at 6:31 a.m. in the server’s time zone. Adjust `/usr/bin/python3` if needed.
 
 ```cron
 31 6 * * * umask 022 && /usr/bin/python3 "$HOME/.local/opt/amw/amw.py" --config "$HOME/.config/amw/settings.json" --output-dir /srv/www/amw > "$HOME/.local/state/amw/cron.log" 2>&1
 ```
 
-Vérifier l’entrée et consulter le journal après le premier passage.
+Check the crontab entry and read the log after the first scheduled run.
 
 ```sh
 crontab -l
 tail -n 30 "$HOME/.local/state/amw/cron.log"
 ```
 
-Le journal contient la dernière exécution. La collecte accepte l’adresse de
-contact facultative `ARXIV_CONTACT_EMAIL`.
+The log records the most recent run. Set `ARXIV_CONTACT_EMAIL` to provide an
+optional contact address.
 
-Le site contient la dernière édition (`index.html`) et les éditions datées
-(`archives/`). La date provient du bulletin arXiv. Une relance du même bulletin
-actualise son édition. Si un flux est illisible ou tronqué, la version publiée
-reste disponible et la commande signale l’échec.
+## Published editions
 
-Chaque article possède un lien « Télécharger le PDF ». Le navigateur récupère
-le document auprès d’arXiv au clic. AMW applique aux métadonnées du bulletin
-la règle de l’alias Bash `a` (`arXivID2PDF.py`), sous la forme
-`Noms - Titre - arXiv_ID.pdf`. Si le téléchargement direct échoue, la page
-propose d’ouvrir le PDF sur arXiv.
+The site contains the latest edition (`index.html`) and a dated archive
+(`archives/`). Edition dates come from the arXiv bulletin. Rerunning the same
+bulletin updates its edition. If a feed cannot be read or is truncated,
+the previous edition stays online and the command reports the failure.
+
+Each title is prefixed by its score out of 5. Scores of 4/5 and 5/5 are bold.
+Titles link to the arXiv HTML version. The **Abstract** button opens the
+abstract, and the **PDF** link downloads the file from arXiv in the browser.
+AMW applies the filename convention from the Bash alias `a` (`arXivID2PDF.py`)
+to the feed metadata, producing `Family names - Title - arXiv_ID.pdf`.
+If the direct download fails, the page offers to open the PDF on arXiv.
+
+## Tests
 
 ```sh
 python3 -m unittest discover -s tests

@@ -15,24 +15,23 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
-# arXiv demande au plus une requête toutes les trois secondes, y compris
-# pour les nouvelles tentatives après une erreur.
+# Limit arXiv requests to one every three seconds, including retries.
 REQUEST_TIMEOUT = 60
 MAX_ATTEMPTS = 5
 MIN_RETRY_DELAY = 3.2
-# Durée maximale de la collecte : au-delà, plus de nouvelle tentative.
+# Stop attempting requests once the collection deadline has passed.
 TOTAL_TIMEOUT = 15 * 60
 DEADLINE = time.monotonic() + TOTAL_TIMEOUT
 
-# On peut fournir une adresse de contact sans l'inscrire dans le fichier :
-#   export ARXIV_CONTACT_EMAIL='prenom.nom@exemple.fr'
+# Set an optional contact address in the environment.
+#   export ARXIV_CONTACT_EMAIL='first.last@example.org'
 CONTACT_EMAIL = os.environ.get("ARXIV_CONTACT_EMAIL", "").strip()
 USER_AGENT = "arXiv-Math-Watch/1.0"
 if CONTACT_EMAIL:
     USER_AGENT += f" (mailto:{CONTACT_EMAIL})"
 
-# Pour repérer les auteurs suivis dans toutes les sections, on lit le flux de
-# chaque archive arXiv séparément (un flux combiné est tronqué à 2000 entrées).
+# Read each archive separately to find followed authors across all subjects.
+# A combined feed is capped at 2,000 entries.
 ARCHIVES = [
     "astro-ph", "cond-mat", "cs", "econ", "eess", "gr-qc", "hep-ex", "hep-lat",
     "hep-ph", "hep-th", "math", "math-ph", "nlin", "nucl-ex", "nucl-th",
@@ -49,7 +48,7 @@ def normalize(s):
 
 def author_pattern(name):
     first, _, last = normalize(name).partition(" ")
-    if not last:  # nom seul
+    if not last:  # Surname only
         return re.compile(rf"\b{re.escape(first)}\b")
     return re.compile(
         rf"\b{re.escape(first[0])}[\w.]*\.?(?: [\w.]+)* {re.escape(last)}\b"
@@ -68,14 +67,14 @@ class Selection:
         with path.open(encoding="utf-8") as file:
             data = json.load(file)
         if not isinstance(data, dict):
-            raise ValueError("la configuration doit être un objet JSON")
+            raise ValueError("the configuration must be a JSON object")
 
         def values(key):
             items = data.get(key)
             if not isinstance(items, list) or not all(
                 isinstance(item, str) and item.strip() for item in items
             ):
-                raise ValueError(f"{key} doit être une liste de chaînes non vides")
+                raise ValueError(f"{key} must be a list of non-empty strings")
             return [item.strip() for item in items]
 
         self.categories = set(values("categories"))
@@ -90,13 +89,11 @@ class Selection:
 
 
 def feed_url(archive):
-    # L'API export.arxiv.org/api/query répond 403 (décembre 2026) ; on utilise
-    # le flux Atom quotidien des annonces, qui couvre exactement la veille du jour.
+    # The daily Atom feed supplies the entries for each announced edition.
     return "https://rss.arxiv.org/atom/" + archive
 
 
-# Types d'annonce retenus : nouveaux papiers et soumissions croisées
-# (on ignore les remplacements de versions).
+# Include new submissions and cross-listings. Skip replacement versions.
 ANNOUNCE_TYPES = {"new", "cross"}
 
 TEX_ACCENTS = {
@@ -132,8 +129,7 @@ def clean(s):
 
 
 def score_paper(title, summary, categories, rules):
-    # normalize() met en minuscules, retire les accents et remplace les tirets
-    # par des espaces : « high-dimensional » correspond à « high dimensional ».
+    # Normalize case, accents, and hyphens so equivalent terms match.
     text = normalize(f"{title} {summary} {' '.join(categories)}")
 
     high_hits = [k.rstrip("*") for k, pat in rules.high if pat.search(text)]
@@ -145,7 +141,7 @@ def score_paper(title, summary, categories, rules):
     if medium_hits:
         score += min(2, len(medium_hits))
 
-    # Bonus catégories très proches
+    # Award a bonus point for preferred categories.
     if rules.bonus_categories.intersection(categories):
         score += 1
 
@@ -154,10 +150,10 @@ def score_paper(title, summary, categories, rules):
 
 
 def retry_delay(headers, attempt):
-    """Calcule le délai avant une nouvelle tentative.
+    """Calculate how long to wait before retrying.
 
-    Retry-After peut être un nombre de secondes ou une date HTTP. En son
-    absence, on utilise une temporisation exponentielle avec un léger aléa.
+    Retry-After may contain seconds or an HTTP date. Without a usable header,
+    use exponential backoff with a small random delay.
     """
     value = headers.get("Retry-After") if headers is not None else None
     if value:
@@ -174,7 +170,7 @@ def retry_delay(headers, attempt):
             except (TypeError, ValueError, OverflowError):
                 pass
 
-    # 15, 30, 60, 120 secondes, plus un petit décalage aléatoire.
+    # 15, 30, 60, or 120 seconds, plus a small random delay.
     return max(MIN_RETRY_DELAY, 15 * (2 ** attempt) + random.uniform(0, 2))
 
 
@@ -205,7 +201,7 @@ def fetch_arxiv(url):
             if time.monotonic() + delay > DEADLINE:
                 break
             print(
-                f"arXiv répond HTTP {error.code}; nouvelle tentative dans "
+                f"arXiv returned HTTP {error.code}. Retrying in "
                 f"{delay:.0f} s ({attempt + 2}/{MAX_ATTEMPTS}).",
                 file=sys.stderr,
             )
@@ -220,21 +216,20 @@ def fetch_arxiv(url):
             if time.monotonic() + delay > DEADLINE:
                 break
             print(
-                f"Erreur réseau vers arXiv ({error.reason}); nouvelle tentative "
-                f"dans {delay:.0f} s ({attempt + 2}/{MAX_ATTEMPTS}).",
+                f"Network error contacting arXiv ({error.reason}). "
+                f"Retrying in {delay:.0f} s ({attempt + 2}/{MAX_ATTEMPTS}).",
                 file=sys.stderr,
             )
             time.sleep(delay)
 
     if isinstance(last_error, urllib.error.HTTPError) and last_error.code == 429:
         raise RuntimeError(
-            "les flux arXiv limitent encore cette adresse réseau (HTTP 429) ; "
-            "abandon après plusieurs tentatives. Vérifiez qu'aucun autre programme ou "
-            "tâche cron n'interroge arXiv en parallèle depuis la même connexion"
+            "arXiv is still rate-limiting this network address (HTTP 429). "
+            "Check for other programs or cron jobs contacting arXiv from the same connection."
         ) from last_error
 
     raise RuntimeError(
-        f"impossible de récupérer le flux arXiv {url} : "
+        f"could not fetch the arXiv feed {url}: "
         f"{last_error}"
     ) from last_error
 
@@ -247,10 +242,9 @@ NS = {
 
 
 def fetch_entries():
-    """Entrées du jour de toutes les archives, sans doublons (cross-lists).
+    """Return unique entries from all archives, together with failed archives.
 
-    Une archive illisible est signalée et ignorée ; renvoie aussi la liste
-    des archives non lues.
+    Warn when an archive cannot be read or its feed is truncated.
     """
     entries, seen, failed = [], set(), []
     for i, archive in enumerate(ARCHIVES):
@@ -258,16 +252,16 @@ def fetch_entries():
             failed.append(archive)
             continue
         if i:
-            time.sleep(MIN_RETRY_DELAY)  # au plus une requête toutes les 3 s
+            time.sleep(MIN_RETRY_DELAY)
         try:
             root = ET.fromstring(fetch_arxiv(feed_url(archive)))
-        except (RuntimeError, OSError, ET.ParseError) as e:  # OSError couvre URLError et timeouts
-            print(f"Attention : archive {archive} ignorée ({e}).", file=sys.stderr)
+        except (RuntimeError, OSError, ET.ParseError) as e:  # OSError includes URLError and timeouts.
+            print(f"Warning: skipped archive {archive} ({e}).", file=sys.stderr)
             failed.append(archive)
             continue
         feed_entries = root.findall("a:entry", NS)
         if len(feed_entries) >= FEED_CAP:
-            print(f"Attention : flux {archive} tronqué à {FEED_CAP} entrées.",
+            print(f"Warning: feed {archive} was truncated at {FEED_CAP} entries.",
                   file=sys.stderr)
             failed.append(archive)
         for entry in feed_entries:
@@ -276,7 +270,7 @@ def fetch_entries():
                 seen.add(eid)
                 entries.append(entry)
     if len(failed) == len(ARCHIVES) and not entries:
-        raise RuntimeError("aucun flux arXiv n'a pu être lu")
+        raise RuntimeError("could not read any arXiv feed")
     return entries, failed
 
 
@@ -333,36 +327,35 @@ def select_papers(entries, rules):
 
 
 def print_digest(selected, failed, today):
-    print(f"Veille arXiv maths — {today}\n")
+    print(f"arXiv Math Watch — {today}\n")
     if failed:
-        print(f"Attention, archives non lues (résultats incomplets) : {', '.join(failed)}\n")
+        print(f"Warning: results are incomplete for these archives: {', '.join(failed)}\n")
 
     if not selected:
-        print("Aucun papier fortement pertinent aujourd'hui.")
+        print("No highly relevant papers today.")
         return
 
     for p in selected:
         why_terms = p["high_hits"] or p["medium_hits"]
-        why = ", ".join(why_terms) if why_terms else "proximité thématique générale"
+        why = ", ".join(why_terms) if why_terms else "general topic match"
         if p["followed"]:
-            why = f"auteur suivi ({', '.join(p['followed'])}) ; {why}"
+            why = f"followed author ({', '.join(p['followed'])}), {why}"
 
-        print(f"## {p['title']}")
-        print(f"Auteurs : {p['authors']}")
-        print(f"arXiv : https://arxiv.org/abs/{p['id']}")
-        print(f"PDF : https://arxiv.org/pdf/{p['id']}")
-        print(f"Catégories : {p['categories']}")
-        print(f"Date : {p['published']} ; dernière mise à jour : {p['updated']}")
-        print(f"Score : {p['score']}/5")
-        print(f"Pourquoi cela peut intéresser Djalil Chafaï : {why}.")
-        print(f"Résumé : {p['summary'][:900]}{'…' if len(p['summary']) > 900 else ''}")
+        print(f"## {p['score']}/5 {p['title']}")
+        print(f"Authors: {p['authors']}")
+        print(f"arXiv: https://arxiv.org/abs/{p['id']}")
+        print(f"PDF: https://arxiv.org/pdf/{p['id']}")
+        print(f"Categories: {p['categories']}")
+        print(f"Published: {p['published']} | Updated: {p['updated']}")
+        print(f"Why selected: {why}.")
+        print(f"Abstract: {p['summary'][:900]}{'…' if len(p['summary']) > 900 else ''}")
         print()
 
 
 def main():
     parser = argparse.ArgumentParser(description="AMW — arXiv Math Watch")
-    parser.add_argument("--config", type=Path, required=True, help="fichier JSON local de la veille")
-    parser.add_argument("--output-dir", type=Path, help="répertoire du site HTML")
+    parser.add_argument("--config", type=Path, required=True, help="local JSON configuration file")
+    parser.add_argument("--output-dir", type=Path, help="directory for the HTML site")
     args = parser.parse_args()
     try:
         select = partial(select_papers, rules=Selection(args.config))
@@ -374,7 +367,7 @@ def main():
 
             publish(args.output_dir, fetch_entries, select)
     except (RuntimeError, OSError, ValueError) as error:
-        parser.exit(1, f"Erreur AMW : {error}\n")
+        parser.exit(1, f"AMW error: {error}\n")
 
 
 if __name__ == "__main__":

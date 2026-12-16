@@ -1,4 +1,4 @@
-"""Publication HTML et archives d'arXiv Math Watch."""
+"""HTML publishing and archives for arXiv Math Watch."""
 
 import datetime as dt
 import fcntl
@@ -34,6 +34,7 @@ h1 a { color: inherit; text-decoration: none; }
 h1 a:hover { text-decoration: underline; }
 h2 { font-size: 1.55rem; margin: .7em 0 .6em; }
 h3 { font-size: 1.35rem; margin: 0 0 .5rem; }
+.paper-score { margin-inline-end: .4rem; font: .9rem system-ui, sans-serif; color: #40564e; }
 a { color: #1a584a; text-underline-offset: .17em; }
 a:focus-visible, button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 article { border-top: 1px solid #c8d1c9; padding: .8rem 0; overflow-wrap: anywhere; }
@@ -65,11 +66,11 @@ document.addEventListener("click", async (event) => {
     if (link.getAttribute("aria-busy") === "true") return;
     const status = link.parentElement.querySelector("[role=status]");
     link.setAttribute("aria-busy", "true");
-    status.textContent = "Préparation du PDF…";
+    status.textContent = "Preparing the PDF…";
     try {
         const response = await fetch(link.href, {credentials: "omit"});
         if (!response.ok || !response.headers.get("content-type")?.startsWith("application/pdf")) {
-            throw new Error("PDF indisponible");
+            throw new Error("PDF unavailable");
         }
         const url = URL.createObjectURL(await response.blob());
         const download = document.createElement("a");
@@ -81,10 +82,10 @@ document.addEventListener("click", async (event) => {
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
         status.textContent = "";
     } catch {
-        status.textContent = "Téléchargement indisponible. ";
+        status.textContent = "Download unavailable. ";
         const direct = document.createElement("a");
         direct.href = link.href;
-        direct.textContent = "Ouvrir le PDF sur arXiv";
+        direct.textContent = "Open the PDF on arXiv";
         status.append(direct);
     } finally {
         link.removeAttribute("aria-busy");
@@ -96,7 +97,7 @@ document.addEventListener("click", async (event) => {
 def page(title, heading, body, navigation, downloads=False, home="./"):
     script = f"<script>{PAPER_SCRIPT}</script>" if downloads else ""
     return f"""<!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -132,14 +133,13 @@ def paper_html(paper):
     if paper["score"] >= 4:
         score = f"<strong>{score}</strong>"
     return f"""<article lang="en">
-<h3><a href="https://arxiv.org/html/{arxiv_id}">{title}</a></h3>
+<h3><span class="paper-score">{score}</span> <a href="https://arxiv.org/html/{arxiv_id}">{title}</a></h3>
 <p>{authors}</p>
-<div class="paper-links" lang="fr">
+<div class="paper-links">
+<a href="https://arxiv.org/abs/{arxiv_id}">arXiv record</a>
+<a href="https://arxiv.org/pdf/{arxiv_id}" data-filename="{filename}">PDF</a>
+<button type="button" class="summary-toggle" aria-controls="abstract-{arxiv_id}" aria-expanded="false">Abstract</button>
 <span class="meta">{categories}</span>
-<span class="meta">Score {score}</span>
-<a href="https://arxiv.org/abs/{arxiv_id}">Fiche arXiv</a>
-<a href="https://arxiv.org/pdf/{arxiv_id}" data-filename="{filename}">Télécharger le PDF</a>
-<button type="button" class="summary-toggle" aria-controls="abstract-{arxiv_id}" aria-expanded="false">Résumé</button>
 <span role="status"></span>
 </div>
 <p class="abstract" id="abstract-{arxiv_id}" hidden>{summary}</p>
@@ -148,22 +148,22 @@ def paper_html(paper):
 
 def edition_pager(previous=None, following=None, prefix=""):
     links = []
-    for neighbor, label, triangle, relation in ((previous, "Édition précédente", "◀", "prev"),
-                                                (following, "Édition suivante", "▶", "next")):
+    for neighbor, label, triangle, relation in ((previous, "Previous edition", "◀", "prev"),
+                                                (following, "Next edition", "▶", "next")):
         if neighbor:
             links.append(f'<a class="nav-arrow" href="{prefix}{neighbor}.html" rel="{relation}" '
                          f'aria-label="{label}" title="{label}">{triangle}</a>')
         else:
             links.append(f'<span class="nav-arrow" aria-disabled="true" '
-                         f'aria-label="{label} indisponible" title="{label} indisponible">'
+                         f'aria-label="{label} unavailable" title="{label} unavailable">'
                          f'{triangle}</span>')
-    return ('<span class="edition-pager" role="group" aria-label="Parcourir les éditions">'
+    return ('<span class="edition-pager" role="group" aria-label="Browse editions">'
             + "".join(links) + "</span>")
 
 
 def archive_navigation(previous=None, following=None):
-    return ('<a class="nav-arrow" href="./" aria-label="Toutes les éditions" '
-            'title="Toutes les éditions">↑</a>' + edition_pager(previous, following))
+    return ('<a class="nav-arrow" href="./" aria-label="All editions" '
+            'title="All editions">↑</a>' + edition_pager(previous, following))
 
 
 def write_page(path, content):
@@ -186,17 +186,17 @@ def publish(output_dir, fetch_entries, select_papers):
         try:
             fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
-            raise RuntimeError("une autre publication AMW est en cours") from error
+            raise RuntimeError("another AMW publication is in progress") from error
 
         entries, failed = fetch_entries()
         if failed:
-            raise RuntimeError(f"édition non publiée, flux incomplets : {', '.join(failed)}")
+            raise RuntimeError(f"edition not published due to incomplete feeds: {', '.join(failed)}")
 
         atom = "{http://www.w3.org/2005/Atom}"
         dated_entries = [(entry.findtext(f"{atom}published", "")[:10], entry) for entry in entries]
         dates = [date for date, _ in dated_entries if re.fullmatch(r"\d{4}-\d{2}-\d{2}", date)]
         if not dates:
-            print("Aucune nouvelle édition datée dans les flux arXiv.")
+            print("No dated edition found in the arXiv feeds.")
             return
         day = dt.date.fromisoformat(max(dates)).isoformat()
 
@@ -204,18 +204,18 @@ def publish(output_dir, fetch_entries, select_papers):
         days = {path.stem for path in archives.glob("*.html")
                 if re.fullmatch(r"\d{4}-\d{2}-\d{2}", path.stem)}
         if days and day < max(days):
-            print(f"L’édition reçue ({day}) précède la dernière archive ({max(days)}).")
+            print(f"The received edition ({day}) is older than the latest archive ({max(days)}).")
             return
 
         papers = select_papers(entry for date, entry in dated_entries if date == day)
-        body = "\n".join(map(paper_html, papers)) or "<p>Aucun article retenu pour cette édition.</p>"
+        body = "\n".join(map(paper_html, papers)) or "<p>No papers selected for this edition.</p>"
         archives.mkdir(exist_ok=True)
         days.add(day)
         ordered_days = sorted(days, reverse=True)
         previous = ordered_days[1] if len(ordered_days) > 1 else None
         listing = "\n".join(f'<li><a href="{date}.html">{date}</a></li>'
                             for date in ordered_days)
-        heading = f'Édition du <time datetime="{day}">{day}</time>'
+        heading = f'Edition for <time datetime="{day}">{day}</time>'
         write_page(archives / f"{day}.html", page(
             day, heading, body, archive_navigation(previous=previous),
             downloads=bool(papers), home="../"))
@@ -230,13 +230,13 @@ def publish(output_dir, fetch_entries, select_papers):
                 write_page(path, updated)
         write_page(archives / "index.html", page(
             "Archives", "Archives", f"<ul>{listing}</ul>",
-            '<a class="nav-arrow" href="../" aria-label="Dernière édition" '
-            'title="Dernière édition">↑</a>', home="../"))
+            '<a class="nav-arrow" href="../" aria-label="Latest edition" '
+            'title="Latest edition">↑</a>', home="../"))
         write_page(output_dir / "index.html", page(
-            day, heading, body, f'<a href="archives/{day}.html">Lien permanent</a>'
+            day, heading, body, f'<a href="archives/{day}.html">Permalink</a>'
                                '<a href="archives/">Archives</a>'
                                + edition_pager(previous=previous, prefix="archives/"),
             downloads=bool(papers)))
-        print(f"Édition du {day} publiée dans {output_dir} ({len(papers)} articles).")
+        print(f"Published the {day} edition to {output_dir} ({len(papers)} papers).")
     finally:
         os.close(directory)
