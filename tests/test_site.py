@@ -76,8 +76,10 @@ class PublicationTest(unittest.TestCase):
         self.assertIn('href="archives/2026-12-15.html" rel="prev"', home)
         self.assertIn('title="Next edition unavailable">▶</span>', home)
         self.assertLess(listing.index("2026-12-16.html"), listing.index("2026-12-15.html"))
-        self.assertIn('<h3 data-score="3"><span class="paper-score">3/5</span> '
-                      'Sample topic &amp; test subject &lt;script&gt;</h3>', archive)
+        self.assertIn('<h3 data-score="3"><span class="paper-title" tabindex="0" '
+                      'aria-describedby="score-2612.00001">Sample topic &amp; test subject '
+                      '&lt;script&gt;', archive)
+        self.assertIn('<span class="paper-score" id="score-2612.00001" role="tooltip">3/5</span>', archive)
         self.assertIn('href="https://arxiv.org/pdf/2612.00001"', archive)
         self.assertIn('data-filename="de la Vallée Rivière - Sample topic &amp; test subject '
                       'script - arXiv_2612.00001.pdf"', archive)
@@ -113,8 +115,8 @@ class PublicationTest(unittest.TestCase):
                 value = f"{score}/5"
                 if score >= 4:
                     value = f"<strong>{value}</strong>"
-                self.assertIn(f'<h3 data-score="{score}"><span class="paper-score">{value}</span> '
-                              'Sample topic', rendered)
+                self.assertIn(f'<h3 data-score="{score}">', rendered)
+                self.assertIn(f'role="tooltip">{value}</span>', rendered)
 
 
 if __name__ == "__main__":

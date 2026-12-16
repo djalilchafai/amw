@@ -40,9 +40,16 @@ h3[data-score="2"] { color: #4a4a4a; }
 h3[data-score="3"] { color: #3b3b3b; }
 h3[data-score="4"] { color: #282828; }
 h3[data-score="5"] { color: #111111; }
-.paper-score { margin-inline-end: .4rem; font: .9rem system-ui, sans-serif; }
+.paper-title { position: relative; display: inline-block; }
+.paper-score { position: absolute; z-index: 1; inset-block-end: 100%; inset-inline-start: 0;
+               visibility: hidden; width: max-content; padding: .2rem .45rem;
+               border: 1px solid #b3c2b9; border-radius: .3rem;
+               background: #f7f5ef; font: .9rem system-ui, sans-serif; }
+.paper-title:hover .paper-score, .paper-title:focus-visible .paper-score { visibility: visible; }
 a { color: #1a584a; text-underline-offset: .17em; }
-a:focus-visible, button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+a:focus-visible, button:focus-visible, .paper-title:focus-visible {
+    outline: 2px solid currentColor; outline-offset: 3px;
+}
 article { border-top: 1px solid #c8d1c9; padding: .8rem 0; overflow-wrap: anywhere; }
 article p { margin: .25rem 0; }
 .paper-links { display: flex; flex-wrap: wrap; align-items: baseline;
@@ -139,7 +146,7 @@ def paper_html(paper):
     if paper["score"] >= 4:
         score = f"<strong>{score}</strong>"
     return f"""<article lang="en">
-<h3 data-score="{paper["score"]}"><span class="paper-score">{score}</span> {title}</h3>
+<h3 data-score="{paper["score"]}"><span class="paper-title" tabindex="0" aria-describedby="score-{arxiv_id}">{title}<span class="paper-score" id="score-{arxiv_id}" role="tooltip">{score}</span></span></h3>
 <p>{authors}</p>
 <div class="paper-links">
 <a href="https://arxiv.org/abs/{arxiv_id}">Fiche</a>
