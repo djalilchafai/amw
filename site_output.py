@@ -133,6 +133,7 @@ def paper_html(paper):
 <p>{authors}</p>
 <div class="paper-links" lang="fr">
 <span class="meta">{categories}</span>
+<span class="meta">Score d’intérêt {paper["score"]}/5</span>
 <a href="https://arxiv.org/abs/{arxiv_id}">Fiche arXiv</a>
 <a href="https://arxiv.org/pdf/{arxiv_id}" data-filename="{filename}">Télécharger le PDF</a>
 <button type="button" class="summary-toggle" aria-controls="abstract-{arxiv_id}" aria-expanded="false">Résumé</button>

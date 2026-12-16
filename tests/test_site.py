@@ -80,6 +80,7 @@ class PublicationTest(unittest.TestCase):
                       'script - arXiv_2612.00001.pdf"', archive)
         metadata = archive.split('<div class="paper-links" lang="fr">', 1)[1].split("</div>", 1)[0]
         self.assertIn('<span class="meta">example.A</span>', metadata)
+        self.assertIn('<span class="meta">Score d’intérêt 3/5</span>', metadata)
         self.assertIn('href="https://arxiv.org/abs/2612.00001"', metadata)
         self.assertIn('href="https://arxiv.org/pdf/2612.00001"', metadata)
         self.assertIn('aria-controls="abstract-2612.00001" aria-expanded="false">Résumé', metadata)
