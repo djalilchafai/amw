@@ -72,7 +72,12 @@ class PublicationTest(unittest.TestCase):
         self.assertIn('href="https://arxiv.org/pdf/2612.00001"', archive)
         self.assertIn('data-filename="de la Vallée Rivière - Sample topic &amp; test subject '
                       'script - arXiv_2612.00001.pdf"', archive)
-        self.assertIn('<details><summary lang="fr">Résumé</summary><p>A &lt; B</p></details>', archive)
+        metadata = archive.split('<div class="paper-links" lang="fr">', 1)[1].split("</div>", 1)[0]
+        self.assertIn('<span class="meta">example.A</span>', metadata)
+        self.assertIn('href="https://arxiv.org/abs/2612.00001"', metadata)
+        self.assertIn('href="https://arxiv.org/pdf/2612.00001"', metadata)
+        self.assertIn('aria-controls="abstract-2612.00001" aria-expanded="false">Résumé', metadata)
+        self.assertIn('<p class="abstract" id="abstract-2612.00001" hidden>A &lt; B</p>', archive)
 
     def test_incomplete_or_stale_feed_preserves_latest_edition(self):
         self.publish([entry(CATEGORIES[1], "2026-12-16")])

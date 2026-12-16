@@ -29,17 +29,28 @@ h1 { font-size: clamp(1.9rem, 5vw, 2.85rem); margin: .35em 0 .15em; }
 h2 { font-size: 1.55rem; margin: .7em 0 .6em; }
 h3 { font-size: 1.35rem; margin: 0 0 .5rem; }
 a { color: #1a584a; text-underline-offset: .17em; }
-a:focus-visible, summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+a:focus-visible, button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 article { border-top: 1px solid #c8d1c9; padding: .8rem 0; overflow-wrap: anywhere; }
 article p { margin: .25rem 0; }
-.paper-links { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .45rem; }
-summary { color: #1a584a; cursor: pointer; }
-details p { max-width: 95ch; }
+.paper-links { display: flex; flex-wrap: wrap; align-items: baseline;
+               gap: .25rem 1rem; margin-top: .45rem; }
+.summary-toggle { color: #1a584a; background: #e8eee8; border: 1px solid #b3c2b9;
+                  border-radius: .3rem; padding: .12em .5em; font: inherit; cursor: pointer; }
+.summary-toggle:hover { background: #dce8df; }
+p.abstract { max-width: 95ch; margin-top: .55rem; }
 .meta { color: #40564e; font-size: .9rem; }
 """
 
-DOWNLOAD_SCRIPT = """
+PAPER_SCRIPT = """
 document.addEventListener("click", async (event) => {
+    const toggle = event.target.closest("button.summary-toggle");
+    if (toggle) {
+        const abstract = document.getElementById(toggle.getAttribute("aria-controls"));
+        abstract.hidden = !abstract.hidden;
+        toggle.setAttribute("aria-expanded", String(!abstract.hidden));
+        return;
+    }
+
     const link = event.target.closest("a[data-filename]");
     if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey ||
         event.shiftKey || event.altKey || event.button !== 0) return;
@@ -77,7 +88,7 @@ document.addEventListener("click", async (event) => {
 
 
 def page(title, heading, body, navigation, downloads=False):
-    script = f"<script>{DOWNLOAD_SCRIPT}</script>" if downloads else ""
+    script = f"<script>{PAPER_SCRIPT}</script>" if downloads else ""
     return f"""<!doctype html>
 <html lang="fr">
 <head>
@@ -111,13 +122,14 @@ def paper_html(paper):
     return f"""<article lang="en">
 <h3><a href="https://arxiv.org/html/{arxiv_id}">{title}</a></h3>
 <p>{authors}</p>
-<p class="meta">{categories}</p>
 <div class="paper-links" lang="fr">
+<span class="meta">{categories}</span>
 <a href="https://arxiv.org/abs/{arxiv_id}">Fiche arXiv</a>
 <a href="https://arxiv.org/pdf/{arxiv_id}" data-filename="{filename}">Télécharger le PDF</a>
+<button type="button" class="summary-toggle" aria-controls="abstract-{arxiv_id}" aria-expanded="false">Résumé</button>
 <span role="status"></span>
 </div>
-<details><summary lang="fr">Résumé</summary><p>{summary}</p></details>
+<p class="abstract" id="abstract-{arxiv_id}" hidden>{summary}</p>
 </article>"""
 
 

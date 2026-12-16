@@ -1,7 +1,7 @@
 {
-  "categories": [],
-  "bonus_categories": [],
-  "high_keywords": [],
-  "medium_keywords": [],
-  "authors": []
+  "categories": ["math.LO", "cs.LO"],
+  "bonus_categories": ["math.LO"],
+  "high_keywords": ["model theor*", "decidab*"],
+  "medium_keywords": ["finite model", "proof complexity"],
+  "authors": ["Ariane Modélis", "Nils Axiomer"]
 }
