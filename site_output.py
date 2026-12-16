@@ -43,10 +43,10 @@ h3[data-score]::before {
                                 #dedbd2 var(--score-fill));
 }
 h3[data-score="0"] { --score-fill: 0%; color: #707070; }
-h3[data-score="1"] { --score-fill: 20%; color: #646464; }
-h3[data-score="2"] { --score-fill: 40%; color: #585858; }
-h3[data-score="3"] { --score-fill: 60%; color: #494949; }
-h3[data-score="4"] { --score-fill: 80%; color: #222222; }
+h3[data-score="1"] { --score-fill: 20%; color: #686868; }
+h3[data-score="2"] { --score-fill: 40%; color: #606060; }
+h3[data-score="3"] { --score-fill: 60%; color: #575757; }
+h3[data-score="4"] { --score-fill: 80%; color: #292929; }
 h3[data-score="5"] { --score-fill: 100%; color: #000000; }
 .paper-title { position: relative; display: inline-block; }
 .paper-score { position: absolute; z-index: 1; inset-block-end: 100%; inset-inline-start: 0;
