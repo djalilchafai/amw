@@ -20,7 +20,7 @@ def entry(category, day, number=1):
             <title>Sample topic &amp; test subject &lt;script&gt;</title>
             <summary>A &lt; B</summary>
             <published>{day}T00:00:00-05:00</published>
-            <dc:creator>Émile de la Vall\'ee, Léa Rivi\{chr(96)}ere</dc:creator>
+            <dc:creator>Émile de la Vall\'ee, Léa Rivi\`ere</dc:creator>
             <category term="{category}"/>
             <arxiv:announce_type>new</arxiv:announce_type>
         </entry>
@@ -62,10 +62,12 @@ class PublicationTest(unittest.TestCase):
             self.assertIn(category, archive)
         self.assertNotIn("example.Out", archive)
         self.assertIn('href="archives/2026-12-16.html"', home)
-        self.assertIn('href="../"', archive)
-        self.assertIn('href="./">Toutes les éditions</a>', archive)
+        self.assertIn('<nav aria-label="Navigation">\n<h1><a href="../">arXiv Math Watch</a>', archive)
+        self.assertIn('href="./" aria-label="Toutes les éditions"', archive)
         self.assertIn('href="2026-12-16.html" rel="next"', archive)
         self.assertIn('href="2026-12-15.html" rel="prev"', latest)
+        self.assertIn('title="Édition suivante">→</a>', archive)
+        self.assertIn('title="Édition précédente">←</a>', latest)
         self.assertLess(listing.index("2026-12-16.html"), listing.index("2026-12-15.html"))
         self.assertIn('<h3><a href="https://arxiv.org/html/2612.00001">', archive)
         self.assertIn('href="https://arxiv.org/abs/2612.00001">Fiche arXiv', archive)

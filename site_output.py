@@ -17,15 +17,19 @@ STYLE = """
 :root { color-scheme: light; background: #f7f5ef; color: #202b29; }
 body { max-width: 76rem; margin: auto; padding: .8rem clamp(.75rem, 2vw, 1.35rem) 2rem;
        font: 1rem/1.5 system-ui, sans-serif; }
-header { border-bottom: 2px solid #29554b; padding-bottom: .45rem; }
-nav { display: flex; flex-wrap: wrap; gap: .4rem; }
-nav a, nav span { padding: .28rem .65rem; border: 1px solid #b3c2b9;
-                  border-radius: .3rem; font-size: .9rem; }
-nav a { background: #e8eee8; text-decoration: none; }
-nav a:hover { background: #dce8df; text-decoration: underline; }
-nav [aria-disabled] { color: #53625a; }
+header { border-bottom: 2px solid #29554b; padding-bottom: .5rem; }
+nav, .nav-links { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .8rem; }
+nav { gap: .45rem 1rem; }
+.nav-links { font-size: .9rem; }
+.nav-arrow { display: inline-grid; place-items: center; min-width: 2.35rem;
+             min-height: 2rem; border: 1px solid #b3c2b9; border-radius: .3rem;
+             background: #e8eee8; font-size: 1.15rem; text-decoration: none; }
+a.nav-arrow:hover { background: #dce8df; }
+.nav-arrow[aria-disabled] { color: #53625a; background: transparent; border-color: #c8d1c9; }
 h1, h2, h3 { font-family: Georgia, serif; line-height: 1.2; }
-h1 { font-size: clamp(1.9rem, 5vw, 2.85rem); margin: .35em 0 .15em; }
+h1 { font-size: 1.25rem; margin: 0; }
+h1 a { color: inherit; text-decoration: none; }
+h1 a:hover { text-decoration: underline; }
 h2 { font-size: 1.55rem; margin: .7em 0 .6em; }
 h3 { font-size: 1.35rem; margin: 0 0 .5rem; }
 a { color: #1a584a; text-underline-offset: .17em; }
@@ -87,7 +91,7 @@ document.addEventListener("click", async (event) => {
 """
 
 
-def page(title, heading, body, navigation, downloads=False):
+def page(title, heading, body, navigation, downloads=False, home="./"):
     script = f"<script>{PAPER_SCRIPT}</script>" if downloads else ""
     return f"""<!doctype html>
 <html lang="fr">
@@ -99,8 +103,10 @@ def page(title, heading, body, navigation, downloads=False):
 </head>
 <body>
 <header>
-<nav aria-label="Navigation">{navigation}</nav>
-<h1>arXiv Math Watch</h1>
+<nav aria-label="Navigation">
+<h1><a href="{home}">arXiv Math Watch</a></h1>
+<div class="nav-links">{navigation}</div>
+</nav>
 </header>
 <main>
 <h2>{heading}</h2>
@@ -134,13 +140,16 @@ def paper_html(paper):
 
 
 def archive_navigation(previous=None, following=None):
-    links = ['<a href="../">Dernière édition</a>', '<a href="./">Toutes les éditions</a>']
-    for neighbor, label, relation in ((previous, "← Édition précédente", "prev"),
-                                      (following, "Édition suivante →", "next")):
+    links = ['<a class="nav-arrow" href="./" aria-label="Toutes les éditions" '
+             'title="Toutes les éditions">↑</a>']
+    for neighbor, label, arrow, relation in ((previous, "Édition précédente", "←", "prev"),
+                                             (following, "Édition suivante", "→", "next")):
         if neighbor:
-            links.append(f'<a href="{neighbor}.html" rel="{relation}">{label}</a>')
+            links.append(f'<a class="nav-arrow" href="{neighbor}.html" rel="{relation}" '
+                         f'aria-label="{label}" title="{label}">{arrow}</a>')
         else:
-            links.append(f'<span aria-disabled="true">{label}</span>')
+            links.append(f'<span class="nav-arrow" aria-disabled="true" '
+                         f'aria-label="{label}" title="{label}">{arrow}</span>')
     return "".join(links)
 
 
@@ -196,18 +205,20 @@ def publish(output_dir, fetch_entries, select_papers):
         heading = f'Édition du <time datetime="{day}">{day}</time>'
         write_page(archives / f"{day}.html", page(
             day, heading, body, archive_navigation(previous=previous),
-            downloads=bool(papers)))
+            downloads=bool(papers), home="../"))
         if previous:
             path = archives / f"{previous}.html"
             older = ordered_days[2] if len(ordered_days) > 2 else None
             previous_html = path.read_text(encoding="utf-8")
             navigation = archive_navigation(previous=older, following=day)
-            updated = re.sub(r'(<nav aria-label="Navigation">).*?(</nav>)',
+            updated = re.sub(r'(<div class="nav-links">).*?(</div>)',
                              lambda match: match[1] + navigation + match[2], previous_html, count=1)
             if updated != previous_html:
                 write_page(path, updated)
         write_page(archives / "index.html", page(
-            "Archives", "Archives", f"<ul>{listing}</ul>", '<a href="../">Dernière édition</a>'))
+            "Archives", "Archives", f"<ul>{listing}</ul>",
+            '<a class="nav-arrow" href="../" aria-label="Dernière édition" '
+            'title="Dernière édition">↑</a>', home="../"))
         write_page(output_dir / "index.html", page(
             day, heading, body, f'<a href="archives/{day}.html">Lien permanent</a>'
                                '<a href="archives/">Archives</a>', downloads=bool(papers)))
