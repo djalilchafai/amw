@@ -353,7 +353,7 @@ def print_digest(selected, failed, today):
         print(f"PDF : https://arxiv.org/pdf/{p['id']}")
         print(f"Catégories : {p['categories']}")
         print(f"Date : {p['published']} ; dernière mise à jour : {p['updated']}")
-        print(f"Score d'intérêt : {p['score']}/5")
+        print(f"Score : {p['score']}/5")
         print(f"Pourquoi cela peut intéresser Djalil Chafaï : {why}.")
         print(f"Résumé : {p['summary'][:900]}{'…' if len(p['summary']) > 900 else ''}")
         print()
