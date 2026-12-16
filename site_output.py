@@ -15,18 +15,26 @@ from pdf_names import pdf_filename
 STYLE = """
 * { box-sizing: border-box; }
 :root { color-scheme: light; background: #f7f5ef; color: #202b29; }
-body { max-width: 52rem; margin: auto; padding: 2rem 1.25rem 4rem;
-       font: 1rem/1.6 system-ui, sans-serif; }
-header { border-bottom: 2px solid #29554b; padding-bottom: 1rem; }
-nav { display: flex; flex-wrap: wrap; gap: .5rem 1.4rem; }
+body { max-width: 76rem; margin: auto; padding: .8rem clamp(.75rem, 2vw, 1.35rem) 2rem;
+       font: 1rem/1.5 system-ui, sans-serif; }
+header { border-bottom: 2px solid #29554b; padding-bottom: .45rem; }
+nav { display: flex; flex-wrap: wrap; gap: .4rem; }
+nav a, nav span { padding: .28rem .65rem; border: 1px solid #b3c2b9;
+                  border-radius: .3rem; font-size: .9rem; }
+nav a { background: #e8eee8; text-decoration: none; }
+nav a:hover { background: #dce8df; text-decoration: underline; }
+nav [aria-disabled] { color: #53625a; }
 h1, h2, h3 { font-family: Georgia, serif; line-height: 1.2; }
-h1 { font-size: clamp(2.3rem, 7vw, 4rem); margin: .55em 0 .25em; }
-h2 { font-size: 1.8rem; }
+h1 { font-size: clamp(1.9rem, 5vw, 2.85rem); margin: .35em 0 .15em; }
+h2 { font-size: 1.55rem; margin: .7em 0 .6em; }
 h3 { font-size: 1.35rem; margin: 0 0 .5rem; }
 a { color: #1a584a; text-underline-offset: .17em; }
-a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-article { border-top: 1px solid #c8d1c9; padding: 1.2rem 0; overflow-wrap: anywhere; }
-article p { margin: .45rem 0; }
+a:focus-visible, summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+article { border-top: 1px solid #c8d1c9; padding: .8rem 0; overflow-wrap: anywhere; }
+article p { margin: .25rem 0; }
+.paper-links { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .45rem; }
+summary { color: #1a584a; cursor: pointer; }
+details p { max-width: 95ch; }
 .meta { color: #40564e; font-size: .9rem; }
 """
 
@@ -101,13 +109,27 @@ def paper_html(paper):
     summary = html.escape(paper["summary"])
     filename = html.escape(pdf_filename(paper["author_names"], paper["title"], paper["id"]))
     return f"""<article lang="en">
-<h3><a href="https://arxiv.org/abs/{arxiv_id}">{title}</a></h3>
+<h3><a href="https://arxiv.org/html/{arxiv_id}">{title}</a></h3>
 <p>{authors}</p>
 <p class="meta">{categories}</p>
-<p>{summary}</p>
-<p lang="fr"><a href="https://arxiv.org/pdf/{arxiv_id}" data-filename="{filename}">Télécharger le PDF</a>
-<span role="status"></span></p>
+<div class="paper-links" lang="fr">
+<a href="https://arxiv.org/abs/{arxiv_id}">Fiche arXiv</a>
+<a href="https://arxiv.org/pdf/{arxiv_id}" data-filename="{filename}">Télécharger le PDF</a>
+<span role="status"></span>
+</div>
+<details><summary lang="fr">Résumé</summary><p>{summary}</p></details>
 </article>"""
+
+
+def archive_navigation(previous=None, following=None):
+    links = ['<a href="../">Dernière édition</a>', '<a href="./">Toutes les éditions</a>']
+    for neighbor, label, relation in ((previous, "← Édition précédente", "prev"),
+                                      (following, "Édition suivante →", "next")):
+        if neighbor:
+            links.append(f'<a href="{neighbor}.html" rel="{relation}">{label}</a>')
+        else:
+            links.append(f'<span aria-disabled="true">{label}</span>')
+    return "".join(links)
 
 
 def write_page(path, content):
@@ -155,12 +177,23 @@ def publish(output_dir, fetch_entries, select_papers):
         body = "\n".join(map(paper_html, papers)) or "<p>Aucun article retenu pour cette édition.</p>"
         archives.mkdir(exist_ok=True)
         days.add(day)
+        ordered_days = sorted(days, reverse=True)
+        previous = ordered_days[1] if len(ordered_days) > 1 else None
         listing = "\n".join(f'<li><a href="{date}.html">{date}</a></li>'
-                            for date in sorted(days, reverse=True))
+                            for date in ordered_days)
         heading = f'Édition du <time datetime="{day}">{day}</time>'
         write_page(archives / f"{day}.html", page(
-            day, heading, body, '<a href="../">Dernière édition</a><a href="./">Archives</a>',
+            day, heading, body, archive_navigation(previous=previous),
             downloads=bool(papers)))
+        if previous:
+            path = archives / f"{previous}.html"
+            older = ordered_days[2] if len(ordered_days) > 2 else None
+            previous_html = path.read_text(encoding="utf-8")
+            navigation = archive_navigation(previous=older, following=day)
+            updated = re.sub(r'(<nav aria-label="Navigation">).*?(</nav>)',
+                             lambda match: match[1] + navigation + match[2], previous_html, count=1)
+            if updated != previous_html:
+                write_page(path, updated)
         write_page(archives / "index.html", page(
             "Archives", "Archives", f"<ul>{listing}</ul>", '<a href="../">Dernière édition</a>'))
         write_page(output_dir / "index.html", page(

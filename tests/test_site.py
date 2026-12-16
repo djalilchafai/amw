@@ -56,17 +56,23 @@ class PublicationTest(unittest.TestCase):
 
         home = (self.output / "index.html").read_text()
         archive = (self.output / "archives/2026-12-15.html").read_text()
+        latest = (self.output / "archives/2026-12-16.html").read_text()
         listing = (self.output / "archives/index.html").read_text()
         for category in CATEGORIES:
             self.assertIn(category, archive)
         self.assertNotIn("example.Out", archive)
         self.assertIn('href="archives/2026-12-16.html"', home)
         self.assertIn('href="../"', archive)
+        self.assertIn('href="./">Toutes les éditions</a>', archive)
+        self.assertIn('href="2026-12-16.html" rel="next"', archive)
+        self.assertIn('href="2026-12-15.html" rel="prev"', latest)
         self.assertLess(listing.index("2026-12-16.html"), listing.index("2026-12-15.html"))
+        self.assertIn('<h3><a href="https://arxiv.org/html/2612.00001">', archive)
+        self.assertIn('href="https://arxiv.org/abs/2612.00001">Fiche arXiv', archive)
         self.assertIn('href="https://arxiv.org/pdf/2612.00001"', archive)
         self.assertIn('data-filename="de la Vallée Rivière - Sample topic &amp; test subject '
                       'script - arXiv_2612.00001.pdf"', archive)
-        self.assertIn("A &lt; B", archive)
+        self.assertIn('<details><summary lang="fr">Résumé</summary><p>A &lt; B</p></details>', archive)
 
     def test_incomplete_or_stale_feed_preserves_latest_edition(self):
         self.publish([entry(CATEGORIES[1], "2026-12-16")])
