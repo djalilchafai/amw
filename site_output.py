@@ -101,7 +101,7 @@ def page(title, heading, body, navigation, downloads=False, home="./"):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title} · arXiv Math Watch</title>
+<title>AMW - {title}</title>
 <style>{STYLE}</style>
 </head>
 <body>
