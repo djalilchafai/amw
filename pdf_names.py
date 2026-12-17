@@ -1,4 +1,4 @@
-"""PDF filename conventions from arXivID2PDF.py (Bash alias a)."""
+"""PDF filename convention: Family names - Title - arXiv_ID.pdf."""
 
 import re
 import unicodedata

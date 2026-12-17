@@ -68,6 +68,7 @@ class Selection:
             data = json.load(file)
         if not isinstance(data, dict):
             raise ValueError("the configuration must be a JSON object")
+        self.output_dir = data.get("output_dir")
 
         def values(key):
             items = data.get(key)
@@ -355,17 +356,30 @@ def print_digest(selected, failed, today):
 def main():
     parser = argparse.ArgumentParser(description="AMW — arXiv Math Watch")
     parser.add_argument("--config", type=Path, required=True, help="local JSON configuration file")
-    parser.add_argument("--output-dir", type=Path, help="directory for the HTML site")
+    destination = parser.add_mutually_exclusive_group()
+    destination.add_argument("--output-dir", type=Path, help="override output_dir in the local settings")
+    destination.add_argument("--stdout", action="store_true", help="print the digest instead of publishing")
     args = parser.parse_args()
     try:
-        select = partial(select_papers, rules=Selection(args.config))
-        if args.output_dir is None:
+        config = args.config.expanduser().resolve()
+        rules = Selection(config)
+        select = partial(select_papers, rules=rules)
+        output = args.output_dir
+        if not args.stdout and output is None and rules.output_dir is not None:
+            if not isinstance(rules.output_dir, str) or not rules.output_dir.strip():
+                raise ValueError("output_dir must be a non-empty path")
+            configured = Path(rules.output_dir).expanduser()
+            output = config.parent / configured
+        if output is None:
             entries, failed = fetch_entries()
             print_digest(select(entries), failed, dt.date.today().isoformat())
         else:
             from site_output import publish
 
-            publish(args.output_dir, fetch_entries, select)
+            output = output.expanduser().resolve()
+            if output == config or output in config.parents:
+                raise ValueError("the public output must not contain the settings file")
+            publish(output, fetch_entries, select)
     except (RuntimeError, OSError, ValueError) as error:
         parser.exit(1, f"AMW error: {error}\n")
 

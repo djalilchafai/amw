@@ -1,99 +1,80 @@
-# AMW — arXiv Math Watch
+# AMW · arXiv Math Watch
 
-AMW monitors arXiv announcements in mathematics. It ranks new submissions and
-cross-listings by relevance and puts papers by followed authors first. Categories,
-keywords, and authors are configured in a local JSON file outside both the
-repository and the published site.
-[`settings.example.json`](settings.example.json) shows a fictional watchlist
-for logic with invented author names.
+AMW monitors the daily arXiv announcements in mathematics. It ranks new
+submissions and cross-listings by relevance to your keywords and puts papers by
+followed authors first. It publishes a static HTML page each day, with a dated
+archive.
 
-- `categories` lists the arXiv categories eligible for keyword scoring.
-- `bonus_categories` adds one point to eligible papers in these categories.
-- `high_keywords` and `medium_keywords` define the two keyword priority levels.
-  A trailing asterisk matches a word prefix.
-- `authors` lists followed authors in “Given name Family name” format.
+![AMW edition built from the fictional example settings](docs/screenshot.png)
 
-AMW requires Python 3.9 or later on a Unix-like system. It uses only the standard
-library.
+AMW requires Python 3.9 or later on a Unix-like system. It uses only the
+standard library. It is released under the [MIT licence](LICENSE).
+
+## Local settings
+
+Your watchlist stays in an owner-only private directory, outside the repository
+and outside the published site. A typical web site layout is:
+
+```text
+site/
+├── htdocs/amw/          public pages, served at /amw/
+└── amw-private/         owner-only (0700)
+    ├── settings.json    your watchlist (0600)
+    └── cron.log         log of the last runs (0600)
+```
+
+[`settings.example.json`](settings.example.json) is a fictional watchlist for
+logic, with invented author names.
+
+| Key | Meaning |
+| --- | --- |
+| `output_dir` | Public directory for the pages. A relative path is resolved from the settings file's directory, for example `../htdocs/amw`. |
+| `categories` | arXiv categories eligible for keyword scoring. |
+| `bonus_categories` | One more point for eligible papers in these categories. |
+| `high_keywords`, `medium_keywords` | The two keyword priority levels. A trailing asterisk matches a word prefix. |
+| `authors` | Followed authors, written “Given name Family name”. |
 
 ## Installation
 
-Run these commands as the account that will run AMW. The repository is cloned
-to `~/.local/opt/amw`. The settings and log directories are accessible only to
-their owner.
-
 ```sh
-install -d "$HOME/.local/opt"
-git clone https://github.com/djalilchafai/amw.git "$HOME/.local/opt/amw"
-install -d -m 0700 "$HOME/.config/amw" "$HOME/.local/state/amw"
-install -m 0600 "$HOME/.local/opt/amw/settings.example.json" "$HOME/.config/amw/settings.json"
-touch "$HOME/.local/state/amw/cron.log"
-chmod 0600 "$HOME/.local/state/amw/cron.log"
+git clone https://github.com/djalilchafai/amw.git /absolute/path/to/amw
+install -d -m 0700 /absolute/path/to/site/amw-private
+install -m 0600 /absolute/path/to/amw/settings.example.json /absolute/path/to/site/amw-private/settings.json
 ```
 
-Edit `~/.config/amw/settings.json` to choose your categories, keywords, and
-authors. For a first run in the terminal, omit `--output-dir`.
+Edit `settings.json`, then try it in the terminal without publishing:
 
 ```sh
-/usr/bin/python3 "$HOME/.local/opt/amw/amw.py" --config "$HOME/.config/amw/settings.json"
+/usr/bin/python3 /absolute/path/to/amw/amw.py --config /absolute/path/to/site/amw-private/settings.json --stdout
 ```
 
-If the web server runs on the same machine, create a public output directory,
-such as `/srv/www/amw`, and configure the server to serve it at `/amw/`.
-The AMW account owns the directory. The web server needs read access to the
-pages and permission to traverse the parent directories.
+## Daily publication with cron
 
-```sh
-sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 0755 /srv/www/amw
-umask 022
-/usr/bin/python3 "$HOME/.local/opt/amw/amw.py" \
-  --config "$HOME/.config/amw/settings.json" --output-dir /srv/www/amw
-```
-
-| File or directory | Mode | Access |
-|---|---|---|
-| `~/.config/amw/` and `~/.local/state/amw/` | `0700` | Owner only |
-| `settings.json` and `cron.log` | `0600` | Owner read and write |
-| Web directory and `archives/` | `0755` | Owner write, web server read and traverse |
-| Generated HTML pages | `0644` | Owner write, web server read |
-
-## Daily updates with cron
-
-Open `crontab -e` as the AMW account and add the following line to publish
-daily at 6:31 a.m. in the server’s time zone. Adjust `/usr/bin/python3` if needed.
+[`amw-cron.sh`](amw-cron.sh) takes the private directory, reads its
+`settings.json` and publishes to its `output_dir` with web-readable permissions.
+Add the line from [`crontab.example`](crontab.example) with `crontab -e`:
 
 ```cron
-31 6 * * * umask 022 && /usr/bin/python3 "$HOME/.local/opt/amw/amw.py" --config "$HOME/.config/amw/settings.json" --output-dir /srv/www/amw > "$HOME/.local/state/amw/cron.log" 2>&1
+31 6 * * * /absolute/path/to/amw/amw-cron.sh /absolute/path/to/site/amw-private >> /absolute/path/to/site/amw-private/cron.log 2>&1
 ```
 
-Check the crontab entry and read the log after the first scheduled run.
-
-```sh
-crontab -l
-tail -n 30 "$HOME/.local/state/amw/cron.log"
-```
-
-The log records the most recent run. Set `ARXIV_CONTACT_EMAIL` to provide an
-optional contact address.
+If the web server is another machine, append your synchronization command to
+the same line, for example `; unison PROFILE -batch` or `; rsync -a site/htdocs/ server:/var/www/htdocs/`.
+Set `ARXIV_CONTACT_EMAIL` to give arXiv an optional contact address.
 
 ## Published editions
 
 The site contains the latest edition (`index.html`) and a dated archive
 (`archives/`). Edition dates come from the arXiv bulletin. Rerunning the same
-bulletin updates its edition. If a feed cannot be read or is truncated,
-the previous edition stays online and the command reports the failure.
+bulletin updates its edition. If a feed cannot be read or is truncated, the
+previous edition stays online and the command reports the failure.
 
 Higher-scoring titles are darker and have a longer filled bar beside them.
 Hover over a title or focus it with the keyboard to see its score out of 5.
-Scores of 4/5 and 5/5 are bold in the tooltip.
-**Fiche** opens the arXiv record, and **HTML** opens the full text in HTML.
-The **Abstract** button opens the abstract, and the **PDF** link downloads
-the file from arXiv in the browser.
-MathJax renders TeX formulas in paper titles and abstracts. The browser loads
-MathJax from jsDelivr when it opens an edition with papers.
-AMW applies the filename convention from the Bash alias `a` (`arXivID2PDF.py`)
-to the feed metadata, producing `Family names - Title - arXiv_ID.pdf`.
-If the direct download fails, the page offers to open the PDF on arXiv.
+**Fiche** opens the arXiv record, **HTML** the full text in HTML, **Abstract**
+the abstract, and **PDF** downloads the file from arXiv, named
+`Family names - Title - arXiv_ID.pdf`. MathJax, loaded from jsDelivr, renders
+TeX formulas in titles and abstracts.
 
 ## Tests
 

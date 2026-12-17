@@ -1,4 +1,5 @@
 {
+  "output_dir": "../htdocs/amw",
   "categories": ["math.LO", "cs.LO"],
   "bonus_categories": ["math.LO"],
   "high_keywords": ["model theor*", "decidab*"],
