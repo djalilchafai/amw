@@ -7,7 +7,7 @@ archive.
 
 ![AMW edition built from the fictional example settings](docs/screenshot.png)
 
-AMW requires Python 3.9 or later on a Unix-like system. It uses only the
+AMW requires Python 3.11 or later on a Unix-like system. It uses only the
 standard library. It is released under the [MIT licence](LICENSE).
 
 ## Local settings
