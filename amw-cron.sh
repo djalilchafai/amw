@@ -7,4 +7,4 @@ private=${1:?usage: amw-cron.sh PRIVATE_DIR [amw.py options]}
 shift
 umask 022
 printf 'AMW refresh %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')"
-exec /usr/bin/python3 "$app/amw.py" --config "$private/settings.json" "$@"
+exec "${PYTHON:-/usr/bin/python3}" "$app/amw.py" --config "$private/settings.json" "$@"
