@@ -1,5 +1,6 @@
 """HTML publishing and archives for arXiv Math Watch."""
 
+import base64
 import datetime as dt
 import fcntl
 import html
@@ -11,6 +12,17 @@ from urllib.parse import quote
 
 from pdf_names import pdf_filename
 
+
+def favicon_link():
+    """Embed favicon.png in each page so archives need no extra file."""
+    path = Path(__file__).with_name("favicon.png")
+    if not path.is_file():
+        return ""
+    data = base64.b64encode(path.read_bytes()).decode("ascii")
+    return f'<link rel="icon" type="image/png" href="data:image/png;base64,{data}">'
+
+
+FAVICON_LINK = favicon_link()
 
 STYLE = """
 * { box-sizing: border-box; }
@@ -140,6 +152,7 @@ def page(title, heading, body, navigation, has_papers=False, home="./", edition=
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+{FAVICON_LINK}
 <title>AMW - {title}</title>
 <style>{STYLE}</style>
 {mathjax}</head>

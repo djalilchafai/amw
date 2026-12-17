@@ -9,6 +9,8 @@ archive.
 
 AMW requires Python 3.9 or later on a Unix-like system. It uses only the
 standard library. It is released under the [MIT licence](LICENSE).
+The tab icon `favicon.png` adapts the [arXiv](https://arxiv.org/) icon; arXiv's
+marks belong to arXiv and are not covered by the MIT licence. AMW is not affiliated with arXiv.
 
 ## Local settings
 
