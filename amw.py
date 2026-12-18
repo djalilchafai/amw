@@ -2,6 +2,7 @@
 import argparse
 import datetime as dt
 import email.utils
+import html
 from functools import partial
 import json
 import os
@@ -75,14 +76,23 @@ class Selection:
             raise ValueError("the configuration must be a JSON object")
         self.output_dir = data.get("output_dir")
 
-        # Automatic mode: the first run draws the keyword lists from the papers
-        # of an arXiv author identifier and writes them to the settings.
-        author_id = data.get("keywords_from")
+        # The user's own arXiv author identifier gives the papers whose
+        # citations are marked.
+        self.me, self.my_papers = None, []
+        author_id = data.get("my_author_id")
+        if author_id is not None:
+            self.me, entries = author_feed(author_id)
+            titles = [clean(entry.findtext("a:title", default="", namespaces=NS))
+                      for entry in entries]
+            self.my_papers = [(paper_id(entry), title, title_words(title))
+                              for entry, title in zip(entries, titles)]
+        # Automatic mode: the first run also draws the keyword lists from these
+        # papers and writes them to the settings.
         if author_id is not None and not {"high_keywords", "medium_keywords"} & data.keys():
             texts = [
-                normalize(clean(entry.findtext("a:title", default="", namespaces=NS)) + " . "
+                normalize(title + " . "
                           + clean(entry.findtext("a:summary", default="", namespaces=NS)))
-                for entry in author_feed(author_id)[1]
+                for entry, title in zip(entries, titles)
             ]
             data["high_keywords"], data["medium_keywords"] = (
                 [word for word, _ in level] for level in weighted_keywords(texts)
@@ -319,6 +329,61 @@ def paper_id(entry):
     return re.sub(r"v\d+$", "", arxiv_id)
 
 
+def plain_words(text):
+    """Reduce a text to its normalized words, to compare titles."""
+    return " ".join(re.findall(r"[^\W_]+", normalize(text)))
+
+
+def title_words(title):
+    """Return the words by which a title is recognized in a bibliography.
+
+    They are those of its longest part without a formula. A part of fewer than
+    four words is too short to recognize: the result is then empty.
+    """
+    words = plain_words(max(re.split(r"\$[^$]*\$", title), key=len))
+    return words if len(words.split()) >= 4 else ""
+
+
+def cited_titles(page, arxiv_id, my_papers):
+    """Return the titles of the user's papers cited in the arXiv HTML of a paper.
+
+    A paper is cited when the bibliography contains its title or its arXiv
+    identifier. Without a bibliography section, search the whole page.
+    """
+    page = page[max(page.find("ltx_bibliography"), 0):]
+    text = f" {plain_words(html.unescape(re.sub(r'<[^>]+>', ' ', page)))} "
+    return [
+        title for cited_id, title, words in my_papers
+        if cited_id != arxiv_id and (
+            words and f" {words} " in text
+            or re.search(rf"(?<![\w.]){re.escape(cited_id)}(?!\d)", page))
+    ]
+
+
+def mark_citations(papers, rules):
+    """Record in each paper the user's papers that it cites.
+
+    arXiv has no HTML version of some papers: their citations stay unknown.
+    """
+    unknown = 0
+    for paper in papers:
+        paper["cited_author"] = rules.me
+        if time.monotonic() > DEADLINE:
+            unknown += 1
+            continue
+        time.sleep(MIN_RETRY_DELAY)
+        try:
+            page = fetch_arxiv(f"https://arxiv.org/html/{paper['id']}")
+        except (RuntimeError, OSError):  # OSError includes HTTP 404.
+            unknown += 1
+            continue
+        paper["cites"] = cited_titles(page.decode("utf-8", "replace"), paper["id"],
+                                      rules.my_papers)
+    if unknown:
+        print(f"Warning: citations unknown for {unknown} of {len(papers)} papers "
+              "(no HTML version on arXiv).", file=sys.stderr)
+
+
 def fetch_entries():
     """Return unique entries from all archives, together with failed archives.
 
@@ -397,10 +462,13 @@ def select_papers(entries, rules):
                 "high_hits": high_hits,
                 "medium_hits": medium_hits,
                 "summary": summary,
+                "cites": [],
             })
 
-    return sorted(selected, key=lambda paper: (bool(paper["followed"]), paper["score"]),
-                  reverse=True)
+    selected.sort(key=lambda paper: (bool(paper["followed"]), paper["score"]), reverse=True)
+    if rules.my_papers:
+        mark_citations(selected, rules)
+    return selected
 
 
 def print_digest(selected, failed, today):
@@ -425,6 +493,8 @@ def print_digest(selected, failed, today):
         print(f"Categories: {p['categories']}")
         print(f"Published: {p['published']} | Updated: {p['updated']}")
         print(f"Why selected: {why}.")
+        if p["cites"]:
+            print(f"Cites {p['cited_author']}: {'; '.join(p['cites'])}")
         print(f"Abstract: {p['summary'][:900]}{'…' if len(p['summary']) > 900 else ''}")
         print()
 

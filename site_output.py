@@ -186,6 +186,11 @@ def paper_html(paper):
     categories = html.escape(paper["categories"])
     summary = html.escape(paper["summary"])
     filename = html.escape(pdf_filename(paper["author_names"], paper["title"], paper["id"]))
+    cites = ""
+    if paper.get("cites"):
+        cited = html.escape("\n".join(paper["cites"]))
+        cites = (f'\n<strong class="meta" title="{cited}">Cites '
+                 f'{html.escape(paper["cited_author"])} ({len(paper["cites"])})</strong>')
     score = f'{paper["score"]}/5'
     if paper["score"] >= 4:
         score = f"<strong>{score}</strong>"
@@ -197,7 +202,7 @@ def paper_html(paper):
 <a href="https://arxiv.org/pdf/{arxiv_id}" data-filename="{filename}">PDF</a>
 <a href="https://arxiv.org/html/{arxiv_id}">HTML</a>
 <a href="https://arxiv.org/abs/{arxiv_id}">Fiche</a>
-<span class="meta">{categories}</span>
+<span class="meta">{categories}</span>{cites}
 <span role="status"></span>
 </div>
 <p class="abstract" id="abstract-{arxiv_id}" hidden>{summary}</p>

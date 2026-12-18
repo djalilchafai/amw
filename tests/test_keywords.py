@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import amw
 from keywords import phrases, weighted_keywords
+from site_output import paper_html
 
 
 def feed(papers):
@@ -55,7 +56,7 @@ class AutomaticModeTests(unittest.TestCase):
         return rules, fetch
 
     def test_first_run_writes_the_keywords_to_the_settings(self):
-        path = self.settings(keywords_from="modelis_a_1")
+        path = self.settings(my_author_id="modelis_a_1")
         rules, fetch = self.selection(path)
         fetch.assert_called_once_with("https://arxiv.org/a/modelis_a_1.atom2")
         written = json.loads(path.read_text())
@@ -69,30 +70,85 @@ class AutomaticModeTests(unittest.TestCase):
         self.assertEqual((score, high_hits), (3, ["finite model", "sample lattice"]))
 
     def test_later_runs_keep_the_written_keywords(self):
-        path = self.settings(keywords_from="modelis_a_1", high_keywords=["decidab*"],
+        path = self.settings(my_author_id="modelis_a_1", high_keywords=["decidab*"],
                              medium_keywords=[])
         before = path.read_text()
         rules, fetch = self.selection(path)
-        fetch.assert_not_called()
         self.assertEqual(path.read_text(), before)
         self.assertEqual([word for word, _ in rules.high], ["decidab*"])
 
-    def test_keyword_lists_are_required_without_keywords_from(self):
+    def test_keyword_lists_are_required_without_my_author_id(self):
         with self.assertRaisesRegex(ValueError, "high_keywords"):
             amw.Selection(self.settings())
 
     def test_unknown_or_malformed_identifier(self):
         missing = urllib.error.HTTPError("https://arxiv.org/a/x.atom2", 404, "Not Found", {}, None)
-        path = self.settings(keywords_from="modelis_a_1")
+        path = self.settings(my_author_id="modelis_a_1")
         before = path.read_text()
         with patch("amw.fetch_arxiv", side_effect=missing):
             with self.assertRaisesRegex(ValueError, "no public author identifier modelis_a_1"):
                 amw.Selection(path)
         with self.assertRaisesRegex(ValueError, "not an arXiv author identifier"):
-            amw.Selection(self.settings(keywords_from="../x"))
+            amw.Selection(self.settings(my_author_id="../x"))
         with self.assertRaisesRegex(ValueError, "no paper"):
             self.selection(path, content=feed([]))
         self.assertEqual(path.read_text(), before)
+
+
+class CitationTests(unittest.TestCase):
+    FEED = f"""<feed xmlns="{amw.NS['a']}">
+        <title>Ariane Mod\u00e9lis's articles on arXiv</title>
+        <entry><id>http://arxiv.org/abs/2501.00001v2</id>
+            <title>Ultrafilters on $\\omega$-categorical sample lattices: a survey</title></entry>
+        <entry><id>http://arxiv.org/abs/2501.00002v1</id><title>Finite models</title></entry>
+        <entry><id>http://arxiv.org/abs/2612.00007v1</id>
+            <title>A new paper about lattices</title></entry>
+    </feed>""".encode()
+    PAGES = {
+        "2612.00001": "<p>Categorical sample lattices: a survey, in the text only.</p>"
+                      '<section class="ltx_bibliography">A. Mod&eacute;lis, Ultrafilters on '
+                      "<math>w</math>-<i>categorical Sample Lattices</i>: A survey. 2025.",
+        "2612.00002": '<section class="ltx_bibliography">Finite models, arXiv:2501.00002v1; '
+                      "not arXiv:12501.00001 nor 2501.000019.",
+        "2612.00003": '<section class="ltx_bibliography">Finite models of nothing.',
+        "2612.00007": "No bibliography section: A new paper about lattices, 2612.00007.",
+    }
+
+    def fetch(self, url):
+        if url.endswith(".atom2"):
+            return self.FEED
+        page = self.PAGES.get(url.rsplit("/", 1)[1])
+        if page is None:
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        return page.encode()
+
+    def test_selected_papers_are_marked(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        path = Path(temporary.name) / "settings.json"
+        path.write_text(json.dumps({
+            "categories": [], "bonus_categories": [], "high_keywords": [],
+            "medium_keywords": [], "authors": [], "my_author_id": "modelis_a_1",
+        }))
+        papers = [{"id": f"2612.{number:05}", "cites": []} for number in (1, 2, 3, 4, 7)]
+        with patch("amw.fetch_arxiv", side_effect=self.fetch), patch("time.sleep"), \
+                patch("sys.stderr") as stderr:
+            rules = amw.Selection(path)
+            amw.mark_citations(papers, rules)
+        self.assertEqual([paper["cites"] for paper in papers], [
+            ["Ultrafilters on $\\omega$-categorical sample lattices: a survey"],
+            ["Finite models"], [], [], [],
+        ])
+        self.assertEqual(papers[0]["cited_author"], "Ariane Mod\u00e9lis")
+        self.assertIn("citations unknown for 1 of 5 papers", stderr.write.call_args_list[0][0][0])
+
+    def test_page_shows_the_cited_papers(self):
+        paper = {"id": "2612.00001", "title": "T", "authors": "A", "author_names": ["A"],
+                 "categories": "example.A", "summary": "S", "score": 3,
+                 "cited_author": "Ariane Mod\u00e9lis", "cites": ["One <b>", "Two"]}
+        self.assertIn('<strong class="meta" title="One &lt;b&gt;\nTwo">Cites Ariane Mod\u00e9lis (2)'
+                      "</strong>", paper_html(paper))
+        self.assertNotIn("Cites", paper_html({**paper, "cites": []}))
 
 
 class FollowedIdentifierTests(unittest.TestCase):

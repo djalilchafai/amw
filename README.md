@@ -34,7 +34,7 @@ logic, with invented author names.
 | `high_keywords`, `medium_keywords` | The two keyword priority levels. A trailing asterisk matches a word prefix. |
 | `authors` | Followed authors, written “Given name Family name”. The given name matches in full or abbreviated: “Ariane”, “A.”, not “Anna”. |
 | `author_ids` | Optional. Followed authors, given by arXiv author identifier (see below). |
-| `keywords_from` | Optional. Without keyword lists, turns on the automatic mode below. |
+| `my_author_id` | Optional. Your own arXiv author identifier: marks the papers that cite you and, without keyword lists, turns on the automatic mode (see below). |
 
 ## arXiv author identifiers
 
@@ -50,10 +50,23 @@ answers “not found”: list them by name in `authors`.
 Each identifier costs one request to arXiv per run. A run fails, and the
 previous edition stays online, if arXiv does not answer for one of them.
 
+## Papers that cite you
+
+With `my_author_id`, your own arXiv author identifier, each selected paper that
+cites one of your papers shows “Cites Your Name (2)”, with the number of your
+papers that it cites. Hover over this mark to read their titles.
+
+At each run, AMW reads the list of your papers on arXiv, then the HTML version
+of each selected paper on arXiv, with one request per paper. One of your papers
+is cited when the bibliography contains its arXiv identifier or its title. A
+title counts if it has at least four consecutive words outside formulas. arXiv
+has no HTML version of some papers: they get no mark, and the run reports how
+many.
+
 ## Automatic mode
 
-With `keywords_from` and no keyword lists in the settings, AMW draws the
-keywords from an author's own papers. The value is an arXiv author identifier:
+With `my_author_id` and no keyword lists in the settings, AMW also draws the
+keywords from your papers:
 
 ```json
 {
@@ -61,11 +74,11 @@ keywords from an author's own papers. The value is an arXiv author identifier:
   "categories": ["math.LO", "cs.LO"],
   "bonus_categories": ["math.LO"],
   "authors": ["Ariane Modélis", "Nils Axiomer"],
-  "keywords_from": "warner_s_1"
+  "my_author_id": "warner_s_1"
 }
 ```
 
-The first run reads the titles and abstracts of all the papers that arXiv lists
+The first run uses the titles and abstracts of all the papers that arXiv lists
 for this identifier. The weight of a two-word phrase is the number of papers
 that contain it. The 20 heaviest phrases become `high_keywords` and the next 30
 `medium_keywords`, heaviest first. A phrase needs at least two papers. Common
@@ -115,6 +128,7 @@ gives the same failure). Empty feeds are normal on Saturdays and Sundays.
 
 Higher-scoring titles are darker and have a longer filled bar beside them.
 Hover over a title or focus it with the keyboard to see its score out of 5.
+With `my_author_id`, a paper that cites you says so after its categories.
 **Fiche** opens the arXiv record, **HTML** the full text in HTML, **Abstract**
 the abstract, and **PDF** downloads the file from arXiv, named
 `Family names - Title - arXiv_ID.pdf`. MathJax, loaded from jsDelivr, renders
