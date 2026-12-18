@@ -55,7 +55,7 @@ Edit `settings.json`, then try it in the terminal without publishing:
 Add the line from [`crontab.example`](crontab.example) with `crontab -e`:
 
 ```cron
-31 6 * * * /absolute/path/to/amw/amw-cron.sh /absolute/path/to/site/amw-private >> /absolute/path/to/site/amw-private/cron.log 2>&1
+0 8 * * * /absolute/path/to/amw/amw-cron.sh /absolute/path/to/site/amw-private >> /absolute/path/to/site/amw-private/cron.log 2>&1
 ```
 
 If the web server is another machine, append your synchronization command to
@@ -67,7 +67,10 @@ Set `ARXIV_CONTACT_EMAIL` to give arXiv an optional contact address.
 The site contains the latest edition (`index.html`) and a dated archive
 (`archives/`). Edition dates come from the arXiv bulletin. Rerunning the same
 bulletin updates its edition. If a feed cannot be read or is truncated, the
-previous edition stays online and the command reports the failure.
+previous edition stays online and the command reports the failure. It also
+fails when the feeds are empty on a weekday: arXiv rebuilds them shortly after
+midnight in New York, so run the command later than that (an arXiv holiday
+gives the same failure). Empty feeds are normal on Saturdays and Sundays.
 
 Higher-scoring titles are darker and have a longer filled bar beside them.
 Hover over a title or focus it with the keyboard to see its score out of 5.

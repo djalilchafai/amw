@@ -111,6 +111,15 @@ class PublicationTest(unittest.TestCase):
         self.assertEqual(home.read_bytes(), previous)
         self.assertFalse((self.output / "archives/2026-12-17.html").exists())
 
+    def test_empty_feed_fails_on_weekdays_only(self):
+        import datetime as dt
+        with patch("site_output.today", return_value=dt.date(2026, 12, 18)):  # Friday
+            with self.assertRaisesRegex(RuntimeError, "no dated edition"):
+                self.publish([])
+        with patch("site_output.today", return_value=dt.date(2026, 12, 19)):  # Saturday
+            self.publish([])
+        self.assertFalse((self.output / "index.html").exists())
+
     def test_mathjax_in_published_paper_titles_and_abstracts(self):
         atom = amw.NS["a"]
         article = entry(CATEGORIES[0], "2026-12-16")

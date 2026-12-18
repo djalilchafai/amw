@@ -9,8 +9,14 @@ from pathlib import Path
 import re
 import tempfile
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 from pdf_names import pdf_filename
+
+
+def today():
+    """Today's date at arXiv (New York)."""
+    return dt.datetime.now(ZoneInfo("America/New_York")).date()
 
 
 def favicon_link():
@@ -248,7 +254,13 @@ def publish(output_dir, fetch_entries, select_papers):
         dated_entries = [(entry.findtext(f"{atom}published", "")[:10], entry) for entry in entries]
         dates = [date for date, _ in dated_entries if re.fullmatch(r"\d{4}-\d{2}-\d{2}", date)]
         if not dates:
-            print("No dated edition found in the arXiv feeds.")
+            # arXiv announces nothing on Saturdays and Sundays (New York time): an empty
+            # feed is then normal. On other days it has not been rebuilt yet (run later)
+            # or arXiv is on holiday: report it.
+            if today().weekday() < 5:
+                raise RuntimeError("no dated edition in the arXiv feeds "
+                                   "(feed not rebuilt yet, or arXiv holiday)")
+            print("No dated edition found in the arXiv feeds (weekend).")
             return
         day = dt.date.fromisoformat(max(dates)).isoformat()
 
