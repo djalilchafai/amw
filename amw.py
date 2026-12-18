@@ -15,6 +15,8 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
+from keywords import weighted_keywords
+
 # Limit arXiv requests to one every three seconds, including retries.
 REQUEST_TIMEOUT = 60
 MAX_ATTEMPTS = 5
@@ -70,6 +72,23 @@ class Selection:
             raise ValueError("the configuration must be a JSON object")
         self.output_dir = data.get("output_dir")
 
+        # Automatic mode: the first run draws the keyword lists from the papers
+        # of an arXiv author identifier and writes them to the settings.
+        author_id = data.get("keywords_from")
+        if author_id is not None and not {"high_keywords", "medium_keywords"} & data.keys():
+            texts = [
+                normalize(clean(entry.findtext("a:title", default="", namespaces=NS)) + " . "
+                          + clean(entry.findtext("a:summary", default="", namespaces=NS)))
+                for entry in author_feed(author_id)[1]
+            ]
+            data["high_keywords"], data["medium_keywords"] = (
+                [word for word, _ in level] for level in weighted_keywords(texts)
+            )
+            write_settings(path, data)
+            print(f"Wrote {len(data['high_keywords'])} high and {len(data['medium_keywords'])} "
+                  f"medium keywords, drawn from the {len(texts)} papers of {author_id}, to {path}.",
+                  file=sys.stderr)
+
         def values(key):
             items = data.get(key)
             if not isinstance(items, list) or not all(
@@ -80,13 +99,33 @@ class Selection:
 
         self.categories = set(values("categories"))
         self.bonus_categories = set(values("bonus_categories"))
-        self.authors = [(name, author_pattern(name)) for name in values("authors")]
+        # Followed authors: a name pattern and the arXiv identifiers of known papers.
+        self.authors = [(name, author_pattern(name), frozenset()) for name in values("authors")]
+        # An arXiv author identifier gives the name and the papers that arXiv
+        # links to the author's account, under any spelling of the name.
+        for author_id in values("author_ids") if "author_ids" in data else []:
+            name, entries = author_feed(author_id)
+            self.authors.append((name, author_pattern(name), frozenset(map(paper_id, entries))))
         self.high = [(word, keyword_pattern(word)) for word in values("high_keywords")]
         self.medium = [(word, keyword_pattern(word)) for word in values("medium_keywords")]
 
-    def followed_authors(self, authors):
+    def followed_authors(self, authors, arxiv_id):
         text = normalize(authors)
-        return [name for name, pattern in self.authors if pattern.search(text)]
+        return [name for name, pattern, papers in self.authors
+                if arxiv_id in papers or pattern.search(text)]
+
+
+def write_settings(path, data):
+    """Replace the settings file, keeping its permissions."""
+    temporary = path.with_name(f".{path.name}.new")
+    try:
+        with temporary.open("w", encoding="utf-8") as file:
+            temporary.chmod(path.stat().st_mode & 0o777)
+            json.dump(data, file, indent=2, ensure_ascii=False)
+            file.write("\n")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def feed_url(archive):
@@ -242,6 +281,41 @@ NS = {
 }
 
 
+def author_feed(author_id):
+    """Return the name of an arXiv author and the entries of the author's papers.
+
+    The identifier is a public arXiv author identifier such as warner_s_1, or
+    the ORCID iD linked to the arXiv account.
+    """
+    if not isinstance(author_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", author_id):
+        raise ValueError(f"not an arXiv author identifier such as warner_s_1: {author_id!r}")
+    try:
+        feed = fetch_arxiv(f"https://arxiv.org/a/{author_id}.atom2")
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            raise
+        raise ValueError(f"arXiv has no public author identifier {author_id}") from error
+    try:
+        root = ET.fromstring(feed)
+    except ET.ParseError as error:
+        raise RuntimeError(f"could not read the arXiv feed of author {author_id}: {error}") from error
+    entries = root.findall("a:entry", NS)
+    if not entries:
+        raise ValueError(f"arXiv lists no paper for author {author_id}")
+    # Space the next arXiv request.
+    time.sleep(MIN_RETRY_DELAY)
+    title = clean(root.findtext("a:title", default="", namespaces=NS))
+    name = re.sub(r"'s? articles on arXiv$", "", title)
+    return name, entries
+
+
+def paper_id(entry):
+    """Return the arXiv identifier of a feed entry, without its version."""
+    arxiv_id = entry.findtext("a:id", default="", namespaces=NS)
+    arxiv_id = re.sub(r"^(?:oai:arXiv\.org:|https?://arxiv\.org/abs/)", "", arxiv_id)
+    return re.sub(r"v\d+$", "", arxiv_id)
+
+
 def fetch_entries():
     """Return unique entries from all archives, together with failed archives.
 
@@ -287,8 +361,7 @@ def select_papers(entries, rules):
         title = clean(entry.findtext("a:title", default="", namespaces=ns))
         summary = clean(entry.findtext("a:summary", default="", namespaces=ns))
         summary = re.sub(r"^arXiv:\S+ Announce Type: \S+ Abstract: ", "", summary)
-        arxiv_id = entry.findtext("a:id", default="", namespaces=ns)
-        arxiv_id = re.sub(r"v\d+$", "", arxiv_id.replace("oai:arXiv.org:", ""))
+        arxiv_id = paper_id(entry)
         published_raw = entry.findtext("a:published", default="", namespaces=ns)
         updated_raw = entry.findtext("a:updated", default="", namespaces=ns)
 
@@ -300,7 +373,7 @@ def select_papers(entries, rules):
         categories = [c.attrib.get("term", "") for c in entry.findall("a:category", ns)]
 
         authors = ", ".join(author_names)
-        followed = rules.followed_authors(authors)
+        followed = rules.followed_authors(authors, arxiv_id)
         if rules.categories.intersection(categories):
             score, high_hits, medium_hits = score_paper(title, summary, categories, rules)
         elif followed:

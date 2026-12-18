@@ -33,6 +33,47 @@ logic, with invented author names.
 | `bonus_categories` | One more point for eligible papers in these categories. |
 | `high_keywords`, `medium_keywords` | The two keyword priority levels. A trailing asterisk matches a word prefix. |
 | `authors` | Followed authors, written “Given name Family name”. |
+| `author_ids` | Optional. Followed authors, given by arXiv author identifier (see below). |
+| `keywords_from` | Optional. Without keyword lists, turns on the automatic mode below. |
+
+## arXiv author identifiers
+
+A public [arXiv author identifier](https://info.arxiv.org/help/author_identifiers.html)
+such as `warner_s_1` designates one person; the ORCID iD linked to an arXiv
+account works too. Prefer `author_ids` to `authors` for the followed authors who
+have one: at each run, AMW reads the author's name and list of papers on arXiv.
+It then recognizes a paper that arXiv links to the author's account under any
+spelling of the name, and otherwise matches the name as for `authors`. Many
+authors have no public identifier, and `https://arxiv.org/a/IDENTIFIER` then
+answers “not found”: list them by name in `authors`.
+
+Each identifier costs one request to arXiv per run. A run fails, and the
+previous edition stays online, if arXiv does not answer for one of them.
+
+## Automatic mode
+
+With `keywords_from` and no keyword lists in the settings, AMW draws the
+keywords from an author's own papers. The value is an arXiv author identifier:
+
+```json
+{
+  "output_dir": "../htdocs/amw",
+  "categories": ["math.LO", "cs.LO"],
+  "bonus_categories": ["math.LO"],
+  "authors": ["Ariane Modélis", "Nils Axiomer"],
+  "keywords_from": "warner_s_1"
+}
+```
+
+The first run reads the titles and abstracts of all the papers that arXiv lists
+for this identifier. The weight of a two-word phrase is the number of papers
+that contain it. The 20 heaviest phrases become `high_keywords` and the next 30
+`medium_keywords`, heaviest first. A phrase needs at least two papers. Common
+English words, formulas, and punctuation end a phrase.
+
+AMW writes the two lists to `settings.json`, and later runs read them there.
+Edit them as you wish. To draw them again, for example after new papers, delete
+both lists from the settings.
 
 ## Installation
 
