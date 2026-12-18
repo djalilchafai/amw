@@ -231,6 +231,23 @@ def write_page(path, content):
             temporary.unlink(missing_ok=True)
 
 
+def show_update_failure(output_dir, reason):
+    """Update only the homepage, even if the first fetch failed."""
+    path = output_dir / "index.html"
+    now = dt.datetime.now(dt.timezone.utc)
+    notice = (
+        '<p id="update-failure" role="alert" style="color:#873c23">'
+        f'<strong>Update failed</strong> — {html.escape(reason)} · '
+        f'<time datetime="{now.isoformat(timespec="seconds")}">{now:%Y-%m-%d %H:%M UTC}</time></p>'
+    )
+    home = (path.read_text(encoding="utf-8") if path.is_file()
+            else page("Update failed", "No edition available yet", "", ""))
+    # Replace the previous notice on consecutive failures, including on older sites.
+    home = re.sub(r'<main>\n(?:<p id="update-failure".*?</p>\n)?',
+                  lambda _: f"<main>\n{notice}\n", home, count=1)
+    write_page(path, home)
+
+
 def publish(output_dir, fetch_entries, select_papers):
     output_dir.mkdir(parents=True, exist_ok=True)
     directory = os.open(output_dir, os.O_RDONLY | os.O_DIRECTORY)
@@ -240,17 +257,26 @@ def publish(output_dir, fetch_entries, select_papers):
         except BlockingIOError as error:
             raise RuntimeError("another AMW publication is in progress") from error
 
-        entries, failed = fetch_entries()
+        try:
+            entries, failed = fetch_entries()
+        except (RuntimeError, OSError, ValueError):
+            show_update_failure(output_dir, "feed unavailable")
+            raise
         if failed:
+            show_update_failure(output_dir, ", ".join(dict.fromkeys(failed.values())))
             raise RuntimeError(f"edition not published due to incomplete feeds: {', '.join(failed)}")
 
         atom = "{http://www.w3.org/2005/Atom}"
         dated_entries = [(entry.findtext(f"{atom}published", "")[:10], entry) for entry in entries]
         dates = [date for date, _ in dated_entries if re.fullmatch(r"\d{4}-\d{2}-\d{2}", date)]
-        if not dates:
+        if not dated_entries:
             print("No dated edition found in the arXiv feeds.")
             return
-        day = dt.date.fromisoformat(max(dates)).isoformat()
+        try:
+            day = dt.date.fromisoformat(max(dates, default="")).isoformat()
+        except ValueError:
+            show_update_failure(output_dir, "invalid bulletin date")
+            raise
 
         archives = output_dir / "archives"
         days = {path.stem for path in archives.glob("*.html")

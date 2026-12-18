@@ -67,7 +67,10 @@ Set `ARXIV_CONTACT_EMAIL` to give arXiv an optional contact address.
 The site contains the latest edition (`index.html`) and a dated archive
 (`archives/`). Edition dates come from the arXiv bulletin. Rerunning the same
 bulletin updates its edition. If a feed cannot be read or is truncated, the
-previous edition stays online and the command reports the failure.
+homepage shows a short “Update failed” notice with the error type and UTC time
+above the last successful edition. The command still exits with an error.
+Details stay in the log and the archives are unchanged. The next successful
+publication clears the notice, even if no papers match the watchlist.
 
 Higher-scoring titles are darker and have a longer filled bar beside them.
 Hover over a title or focus it with the keyboard to see its score out of 5.

@@ -3,6 +3,7 @@ import argparse
 import datetime as dt
 import email.utils
 from functools import partial
+import http.client
 import json
 import os
 from pathlib import Path
@@ -242,36 +243,54 @@ NS = {
 }
 
 
+def feed_error_type(error):
+    """Return a short public label, keeping exception details in the log."""
+    cause = error.__cause__ or error
+    if isinstance(cause, urllib.error.HTTPError):
+        return f"HTTP {cause.code}"
+    if isinstance(cause, urllib.error.URLError):
+        cause = cause.reason
+    if isinstance(cause, TimeoutError):
+        return "timeout"
+    if isinstance(cause, http.client.IncompleteRead):
+        return "truncated feed"
+    if isinstance(cause, ET.ParseError):
+        return "invalid XML"
+    return "network error"
+
+
 def fetch_entries():
-    """Return unique entries from all archives, together with failed archives.
+    """Return unique entries from all archives, with error labels by archive.
 
     Warn when an archive cannot be read or its feed is truncated.
     """
-    entries, seen, failed = [], set(), []
+    entries, seen, failed = [], set(), {}
     for i, archive in enumerate(ARCHIVES):
         if time.monotonic() > DEADLINE:
-            failed.append(archive)
+            failed[archive] = "timeout"
             continue
         if i:
             time.sleep(MIN_RETRY_DELAY)
         try:
             root = ET.fromstring(fetch_arxiv(feed_url(archive)))
-        except (RuntimeError, OSError, ET.ParseError) as e:  # OSError includes URLError and timeouts.
+        except (RuntimeError, OSError, http.client.HTTPException, ET.ParseError) as e:
             print(f"Warning: skipped archive {archive} ({e}).", file=sys.stderr)
-            failed.append(archive)
+            failed[archive] = feed_error_type(e)
+            continue
+        if root.tag != f"{{{NS['a']}}}feed":
+            print(f"Warning: expected an Atom feed for {archive}.", file=sys.stderr)
+            failed[archive] = "invalid feed"
             continue
         feed_entries = root.findall("a:entry", NS)
         if len(feed_entries) >= FEED_CAP:
             print(f"Warning: feed {archive} was truncated at {FEED_CAP} entries.",
                   file=sys.stderr)
-            failed.append(archive)
+            failed[archive] = "truncated feed"
         for entry in feed_entries:
             eid = entry.findtext("a:id", default="", namespaces=NS)
             if eid not in seen:
                 seen.add(eid)
                 entries.append(entry)
-    if len(failed) == len(ARCHIVES) and not entries:
-        raise RuntimeError("could not read any arXiv feed")
     return entries, failed
 
 
@@ -372,6 +391,8 @@ def main():
             output = config.parent / configured
         if output is None:
             entries, failed = fetch_entries()
+            if len(failed) == len(ARCHIVES) and not entries:
+                raise RuntimeError("could not read any arXiv feed")
             print_digest(select(entries), failed, dt.date.today().isoformat())
         else:
             from site_output import publish

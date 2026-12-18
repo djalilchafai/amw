@@ -1,7 +1,9 @@
+import http.client
 import json
 from functools import partial
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
@@ -101,15 +103,71 @@ class PublicationTest(unittest.TestCase):
         self.assertEqual(positions, sorted(positions))
         self.assertIn('<p class="abstract" id="abstract-2612.00001" hidden>A &lt; B</p>', archive)
 
-    def test_incomplete_or_stale_feed_preserves_latest_edition(self):
+    def test_failed_refresh_then_recovery(self):
+        self.publish([entry(CATEGORIES[1], "2026-12-16")])
+        home = self.output / "index.html"
+        archive = self.output / "archives/2026-12-16.html"
+        previous = archive.read_bytes()
+        with self.assertRaisesRegex(RuntimeError, "incomplete feeds"):
+            self.publish([entry(CATEGORIES[1], "2026-12-17")], {"math": "truncated feed"})
+        notice = home.read_text()
+        self.assertIn("Update failed", notice)
+        self.assertIn("truncated feed", notice)
+        self.assertIn(" UTC</time>", notice)
+        self.assertIn("Sample topic", notice)
+        self.assertIn("<title>AMW - 2026-12-16</title>", notice)
+        self.assertEqual(archive.read_bytes(), previous)
+        self.assertFalse((self.output / "archives/2026-12-17.html").exists())
+
+        with self.assertRaises(RuntimeError):
+            self.publish([], {"math": "timeout", "stat": "timeout"})
+        self.assertEqual(home.read_text().count('role="alert"'), 1)
+        self.assertEqual(home.read_text().count("timeout"), 1)
+        self.assertNotIn("truncated feed", home.read_text())
+        self.publish([entry("example.Out", "2026-12-17")])
+        self.assertNotIn("Update failed", home.read_text())
+        self.assertIn("No papers selected for this edition.", home.read_text())
+        self.assertNotIn("Update failed", archive.read_text())
+
+    def test_first_fetch_fails_without_exposing_private_details(self):
+        error = urllib.error.HTTPError("https://example.org", 429, "private detail", {}, None)
+        with patch.object(amw, "ARCHIVES", ["math"]), patch("sys.stderr"), \
+                patch.object(amw, "fetch_arxiv", side_effect=error):
+            for _ in range(2):
+                with self.assertRaises(RuntimeError):
+                    publish(self.output, amw.fetch_entries, self.select)
+        home = (self.output / "index.html").read_text()
+        self.assertEqual(home.count("HTTP 429"), 1)
+        self.assertNotIn("private detail", home)
+        self.assertNotIn("No papers selected", home)
+        self.assertFalse((self.output / "archives").exists())
+        self.publish([entry(CATEGORIES[0], "2026-12-18")])
+        self.assertNotIn("Update failed", (self.output / "index.html").read_text())
+
+    def test_feed_error_types(self):
+        self.assertEqual(amw.feed_error_type(urllib.error.URLError(TimeoutError())), "timeout")
+        self.assertEqual(amw.feed_error_type(http.client.IncompleteRead(b"")), "truncated feed")
+        self.assertEqual(amw.feed_error_type(ET.ParseError()), "invalid XML")
+        self.assertEqual(amw.feed_error_type(ConnectionError()), "network error")
+
+    def test_bad_bulletin_does_not_create_an_empty_edition(self):
+        with patch.object(amw, "ARCHIVES", ["math"]), patch("sys.stderr"), \
+                patch.object(amw, "fetch_arxiv", return_value=b"<html/>"):
+            with self.assertRaises(RuntimeError):
+                publish(self.output, amw.fetch_entries, self.select)
+        home = self.output / "index.html"
+        self.assertIn("invalid feed", home.read_text())
+        with self.assertRaises(ValueError):
+            self.publish([entry(CATEGORIES[0], "2026-13-19")])
+        self.assertIn("invalid bulletin date", home.read_text())
+        self.assertFalse((self.output / "archives").exists())
+
+    def test_stale_feed_preserves_latest_edition(self):
         self.publish([entry(CATEGORIES[1], "2026-12-16")])
         home = self.output / "index.html"
         previous = home.read_bytes()
-        with self.assertRaisesRegex(RuntimeError, "incomplete feeds"):
-            self.publish([entry(CATEGORIES[1], "2026-12-17")], ["math"])
         self.publish([entry(CATEGORIES[1], "2026-12-15")])
         self.assertEqual(home.read_bytes(), previous)
-        self.assertFalse((self.output / "archives/2026-12-17.html").exists())
 
     def test_mathjax_in_published_paper_titles_and_abstracts(self):
         atom = amw.NS["a"]
