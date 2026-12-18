@@ -52,9 +52,12 @@ def author_pattern(name):
     first, _, last = normalize(name).partition(" ")
     if not last:  # Surname only
         return re.compile(rf"\b{re.escape(first)}\b")
-    return re.compile(
-        rf"\b{re.escape(first[0])}[\w.]*\.?(?: [\w.]+)* {re.escape(last)}\b"
-    )
+    # The given name in full or abbreviated: "Max", "M." and "M" for Max, but
+    # not "Mohamad".
+    given = ""
+    for letter in reversed(first.rstrip(".")):
+        given = f"{re.escape(letter)}(?:{given})?" if given else re.escape(letter)
+    return re.compile(rf"\b{given}\.?(?: [\w.]+)* {re.escape(last)}\b")
 
 
 def keyword_pattern(k):

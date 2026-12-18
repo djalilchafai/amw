@@ -32,7 +32,7 @@ logic, with invented author names.
 | `categories` | arXiv categories eligible for keyword scoring. |
 | `bonus_categories` | One more point for eligible papers in these categories. |
 | `high_keywords`, `medium_keywords` | The two keyword priority levels. A trailing asterisk matches a word prefix. |
-| `authors` | Followed authors, written “Given name Family name”. |
+| `authors` | Followed authors, written “Given name Family name”. The given name matches in full or abbreviated: “Ariane”, “A.”, not “Anna”. |
 | `author_ids` | Optional. Followed authors, given by arXiv author identifier (see below). |
 | `keywords_from` | Optional. Without keyword lists, turns on the automatic mode below. |
 

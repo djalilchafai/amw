@@ -122,6 +122,14 @@ class FollowedIdentifierTests(unittest.TestCase):
         self.assertEqual(followed("Another Spelling", "math/0406218"), ["Ariane Mod\u00e9lis"])
         self.assertEqual(followed("Another Spelling", "2612.00003"), [])
 
+    def test_given_name_in_full_or_abbreviated(self):
+        pattern = amw.author_pattern("Ariane Mod\u00e9lis")
+        for authors in ("Ariane Modelis", "A. Modelis", "A Modelis", "Ar. Modelis",
+                        "Nils Axiomer, Ariane B. Mod\u00e9lis", "A.-B. Modelis"):
+            self.assertTrue(pattern.search(amw.normalize(authors)), authors)
+        for authors in ("Arthur Modelis", "Anna Modelis", "Ariane Axiomer", "Marc A. Modelis2"):
+            self.assertFalse(pattern.search(amw.normalize(authors)), authors)
+
     def test_paper_identifiers_of_both_feeds(self):
         for text in ("oai:arXiv.org:2612.00002v1", "http://arxiv.org/abs/2612.00002v3"):
             entry = amw.ET.fromstring(f'<entry xmlns="{amw.NS["a"]}"><id>{text}</id></entry>')
