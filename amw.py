@@ -13,6 +13,7 @@ import sys
 import time
 import unicodedata
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -50,15 +51,27 @@ def normalize(s):
 
 
 def author_pattern(name):
-    first, _, last = normalize(name).partition(" ")
-    if not last:  # Surname only
-        return re.compile(rf"\b{re.escape(first)}\b")
-    # The given name in full or abbreviated: "Max", "M." and "M" for Max, but
-    # not "Mohamad".
-    given = ""
-    for letter in reversed(first.rstrip(".")):
-        given = f"{re.escape(letter)}(?:{given})?" if given else re.escape(letter)
-    return re.compile(rf"\b{given}\.?(?: [\w.]+)* {re.escape(last)}\b")
+    """Return the pattern of an author in a normalized, comma-separated list.
+
+    The first word is the given name, the rest is the family name; middle
+    initials are ignored. A single word is a family name.
+    """
+    first, *rest = name.split()
+    last = normalize(" ".join(word for word in rest if not re.fullmatch(r"\w\.?", word)))
+    if not last:
+        return re.compile(rf"\b{re.escape(normalize(first))}\b")
+    # Each part of the given name in full or abbreviated: "Max", "M." and "M"
+    # for Max, but not "Mohamad"; "Jean-Luc", "J.-L.", "J.L." and "J." for
+    # Jean-Luc. The given name starts the author's name: "Marc A. Modelis" is
+    # not "A. Modelis".
+    parts = []
+    for part in normalize(first).replace(".", " ").split():
+        given = ""
+        for letter in reversed(part):
+            given = f"{re.escape(letter)}(?:{given})?" if given else re.escape(letter)
+        parts.append(rf"{given}\.?")
+    given = parts[0] + "".join(rf"(?: ?{part})?" for part in parts[1:])
+    return re.compile(rf"(?:^|, ){given}(?: [\w.]+)* {re.escape(last)}\b")
 
 
 def keyword_pattern(k):
@@ -76,32 +89,6 @@ class Selection:
             raise ValueError("the configuration must be a JSON object")
         self.output_dir = data.get("output_dir")
 
-        # The user's own arXiv author identifier gives the papers whose
-        # citations are marked.
-        self.me, self.my_papers = None, []
-        author_id = data.get("my_author_id")
-        if author_id is not None:
-            self.me, entries = author_feed(author_id)
-            titles = [clean(entry.findtext("a:title", default="", namespaces=NS))
-                      for entry in entries]
-            self.my_papers = [(paper_id(entry), title, title_words(title))
-                              for entry, title in zip(entries, titles)]
-        # Automatic mode: the first run also draws the keyword lists from these
-        # papers and writes them to the settings.
-        if author_id is not None and not {"high_keywords", "medium_keywords"} & data.keys():
-            texts = [
-                normalize(title + " . "
-                          + clean(entry.findtext("a:summary", default="", namespaces=NS)))
-                for entry, title in zip(entries, titles)
-            ]
-            data["high_keywords"], data["medium_keywords"] = (
-                [word for word, _ in level] for level in weighted_keywords(texts)
-            )
-            write_settings(path, data)
-            print(f"Wrote {len(data['high_keywords'])} high and {len(data['medium_keywords'])} "
-                  f"medium keywords, drawn from the {len(texts)} papers of {author_id}, to {path}.",
-                  file=sys.stderr)
-
         def values(key):
             items = data.get(key)
             if not isinstance(items, list) or not all(
@@ -112,15 +99,61 @@ class Selection:
 
         self.categories = set(values("categories"))
         self.bonus_categories = set(values("bonus_categories"))
+        # What this run could not do: the edition is published without it, and
+        # the command then fails.
+        self.problems = []
+
+        # The user's own arXiv author identifier gives the papers whose
+        # citations are marked.
+        self.me, self.my_papers = None, []
+        author_id = data.get("my_author_id")
+        automatic = author_id is not None and not {"high_keywords", "medium_keywords"} & data.keys()
+        if author_id is not None:
+            try:
+                self.me, entries = author_feed(author_id)
+            except (RuntimeError, OSError, ValueError) as error:
+                if automatic:
+                    raise
+                self.problem(f"citations not checked ({error})")
+                entries = []
+            titles = [clean(entry.findtext("a:title", default="", namespaces=NS))
+                      for entry in entries]
+            self.my_papers = [(paper_id(entry), title, title_words(title))
+                              for entry, title in zip(entries, titles)]
+        # Automatic mode: the first run also draws the keyword lists from these
+        # papers and writes them to the settings.
+        if automatic:
+            texts = [
+                normalize(title + " . "
+                          + clean(entry.findtext("a:summary", default="", namespaces=NS)))
+                for entry, title in zip(entries, titles)
+            ]
+            data["high_keywords"], data["medium_keywords"] = (
+                [word for word, _ in level]
+                for level in weighted_keywords(texts, recent_texts(self.categories))
+            )
+            write_settings(path, data)
+            print(f"Wrote {len(data['high_keywords'])} high and {len(data['medium_keywords'])} "
+                  f"medium keywords, drawn from the {len(texts)} papers of {author_id}, to {path}.",
+                  file=sys.stderr)
+
         # Followed authors: a name pattern and the arXiv identifiers of known papers.
         self.authors = [(name, author_pattern(name), frozenset()) for name in values("authors")]
         # An arXiv author identifier gives the name and the papers that arXiv
         # links to the author's account, under any spelling of the name.
         for author_id in values("author_ids") if "author_ids" in data else []:
-            name, entries = author_feed(author_id)
+            try:
+                name, entries = author_feed(author_id)
+            except (RuntimeError, OSError, ValueError) as error:
+                self.problem(f"followed author {author_id} skipped ({error})")
+                continue
             self.authors.append((name, author_pattern(name), frozenset(map(paper_id, entries))))
         self.high = [(word, keyword_pattern(word)) for word in values("high_keywords")]
         self.medium = [(word, keyword_pattern(word)) for word in values("medium_keywords")]
+
+    def problem(self, message):
+        print(f"Warning: {message}.", file=sys.stderr)
+        self.problems.append(message)
 
     def followed_authors(self, authors, arxiv_id):
         text = normalize(authors)
@@ -322,6 +355,32 @@ def author_feed(author_id):
     return name, entries
 
 
+# Recent papers read as background for the automatic keywords: the arXiv API
+# gives at most this many per request.
+BACKGROUND_PAPERS = 2000
+
+
+def recent_texts(categories):
+    """Return the normalized title and abstract of recent papers of some categories."""
+    query = urllib.parse.quote(" OR ".join(f"cat:{category}" for category in sorted(categories)))
+    feed = fetch_arxiv("https://export.arxiv.org/api/query?sortBy=submittedDate"
+                       f"&sortOrder=descending&max_results={BACKGROUND_PAPERS}"
+                       f"&search_query={query}")
+    try:
+        entries = ET.fromstring(feed).findall("a:entry", NS)
+    except ET.ParseError as error:
+        raise RuntimeError(f"could not read the recent papers from arXiv: {error}") from error
+    if not entries:
+        raise RuntimeError("arXiv gave no recent paper for the categories")
+    # Space the next arXiv request.
+    time.sleep(MIN_RETRY_DELAY)
+    return [
+        normalize(clean(entry.findtext("a:title", default="", namespaces=NS)) + " . "
+                  + clean(entry.findtext("a:summary", default="", namespaces=NS)))
+        for entry in entries
+    ]
+
+
 def paper_id(entry):
     """Return the arXiv identifier of a feed entry, without its version."""
     arxiv_id = entry.findtext("a:id", default="", namespaces=NS)
@@ -363,25 +422,37 @@ def cited_titles(page, arxiv_id, my_papers):
 def mark_citations(papers, rules):
     """Record in each paper the user's papers that it cites.
 
-    arXiv has no HTML version of some papers: their citations stay unknown.
+    The citations of a paper stay unknown (None) when arXiv has no HTML
+    version of it, which is normal, or when the page cannot be read, which is
+    a problem of the run.
     """
-    unknown = 0
+    absent = failed = 0
     for paper in papers:
         paper["cited_author"] = rules.me
+        paper["cites"] = None
         if time.monotonic() > DEADLINE:
-            unknown += 1
+            failed += 1
             continue
         time.sleep(MIN_RETRY_DELAY)
         try:
             page = fetch_arxiv(f"https://arxiv.org/html/{paper['id']}")
-        except (RuntimeError, OSError):  # OSError includes HTTP 404.
-            unknown += 1
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                failed += 1
+            else:
+                absent += 1
+            continue
+        except (RuntimeError, OSError):
+            failed += 1
             continue
         paper["cites"] = cited_titles(page.decode("utf-8", "replace"), paper["id"],
                                       rules.my_papers)
-    if unknown:
-        print(f"Warning: citations unknown for {unknown} of {len(papers)} papers "
+    if absent:
+        print(f"Citations not checked for {absent} of {len(papers)} papers "
               "(no HTML version on arXiv).", file=sys.stderr)
+    if failed:
+        rules.problem(f"citations not checked for {failed} of {len(papers)} papers "
+                      "(arXiv pages not read)")
 
 
 def fetch_entries():
@@ -495,6 +566,8 @@ def print_digest(selected, failed, today):
         print(f"Why selected: {why}.")
         if p["cites"]:
             print(f"Cites {p['cited_author']}: {'; '.join(p['cites'])}")
+        elif p["cites"] is None:
+            print("Citations not checked.")
         print(f"Abstract: {p['summary'][:900]}{'…' if len(p['summary']) > 900 else ''}")
         print()
 
@@ -526,6 +599,8 @@ def main():
             if output == config or output in config.parents:
                 raise ValueError("the public output must not contain the settings file")
             publish(output, fetch_entries, select)
+        if rules.problems:
+            raise RuntimeError("incomplete run: " + "; ".join(rules.problems))
     except (RuntimeError, OSError, ValueError) as error:
         parser.exit(1, f"AMW error: {error}\n")
 

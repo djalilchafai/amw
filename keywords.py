@@ -3,11 +3,17 @@
 from collections import Counter
 import re
 
-# The most frequent phrases become high keywords, the next ones medium keywords.
+# A high keyword occurs in at least a tenth of the papers and in three papers,
+# a medium keyword in at least a twentieth of the papers and in two papers.
+HIGH_SHARE, HIGH_PAPERS = 0.10, 3
+MEDIUM_SHARE, MEDIUM_PAPERS = 0.05, 2
+# A keyword is specific to the author: its share of the author's papers is at
+# least this many times its share of the background papers.
+HIGH_LIFT = 20
+MEDIUM_LIFT = 10
+# Keep at most this many keywords of each level, the heaviest first.
 HIGH_COUNT = 20
 MEDIUM_COUNT = 30
-# A phrase must occur in at least this many papers.
-MIN_PAPERS = 2
 
 # Common English words and the filler of abstracts, in the singular.
 STOPWORDS = frozenset("""
@@ -40,6 +46,9 @@ relation respect respectively result review rigorous satisfy second section see
 setting several show shown similar simple small special specific standard still
 study studied sufficient sufficiently suitable technique term theorem theory
 three together tool type use used using valid value version way well whole work
+
+additional appear contained converge distributed identically long necessarily
+occur self tend
 """.split())
 
 
@@ -73,12 +82,17 @@ def phrases(text):
     return found
 
 
-def weighted_keywords(texts):
+def weighted_keywords(texts, background):
     """Return (high, medium): lists of (phrase, weight), heaviest first.
 
     The weight of a two-word phrase is the number of texts that contain it.
-    Each text is the normalized title and abstract of one paper.
+    Each text is the normalized title and abstract of one paper of the author.
+    The background texts, recent papers of the same field, tell a phrase that
+    is specific to the author from one that is frequent everywhere.
     """
+    common = Counter()
+    for text in background:
+        common.update({phrase for phrase, _ in phrases(text)})
     weights = Counter()
     written = {}
     for text in texts:
@@ -102,9 +116,20 @@ def weighted_keywords(texts):
                         or weights[other] == weights[part] and part == last):
                     fragments.add(part)
 
+    def lift(phrase):
+        share = weights[phrase] / len(texts)
+        return share / ((common[phrase] + 1) / (len(background) + 1))
+
     ranked = sorted(
-        ((written[phrase], weight) for phrase, weight in weights.items()
-         if len(phrase.split()) == 2 and weight >= MIN_PAPERS and phrase not in fragments),
+        ((written[phrase], weight, lift(phrase)) for phrase, weight in weights.items()
+         if len(phrase.split()) == 2 and phrase not in fragments),
         key=lambda item: (-item[1], item[0]),
     )
-    return ranked[:HIGH_COUNT], ranked[HIGH_COUNT:HIGH_COUNT + MEDIUM_COUNT]
+    high_weight = max(HIGH_PAPERS, HIGH_SHARE * len(texts))
+    medium_weight = max(MEDIUM_PAPERS, MEDIUM_SHARE * len(texts))
+    high = [(word, weight) for word, weight, specific in ranked
+            if weight >= high_weight and specific >= HIGH_LIFT][:HIGH_COUNT]
+    medium = [(word, weight) for word, weight, specific in ranked
+              if weight >= medium_weight and specific >= MEDIUM_LIFT
+              and (word, weight) not in high][:MEDIUM_COUNT]
+    return high, medium

@@ -187,7 +187,9 @@ def paper_html(paper):
     summary = html.escape(paper["summary"])
     filename = html.escape(pdf_filename(paper["author_names"], paper["title"], paper["id"]))
     cites = ""
-    if paper.get("cites"):
+    if paper.get("cites", []) is None:
+        cites = '\n<span class="meta">Citations not checked</span>'
+    elif paper.get("cites"):
         cited = html.escape("\n".join(paper["cites"]))
         cites = (f'\n<strong class="meta" title="{cited}">Cites '
                  f'{html.escape(paper["cited_author"])} ({len(paper["cites"])})</strong>')
