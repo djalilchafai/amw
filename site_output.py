@@ -19,16 +19,18 @@ def today():
     return dt.datetime.now(ZoneInfo("America/New_York")).date()
 
 
-def favicon_link():
-    """Embed favicon.png in each page so archives need no extra file."""
+def favicon():
+    """favicon.png embedded in each page, so that archives need no extra file."""
     path = Path(__file__).with_name("favicon.png")
     if not path.is_file():
         return ""
-    data = base64.b64encode(path.read_bytes()).decode("ascii")
-    return f'<link rel="icon" type="image/png" href="data:image/png;base64,{data}">'
+    return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
 
 
-FAVICON_LINK = favicon_link()
+FAVICON = favicon()
+FAVICON_LINK = f'<link rel="icon" type="image/png" href="{FAVICON}">' if FAVICON else ""
+# The same picture before the name of the site, as in AIM, AMW and TCW.
+BRAND_ICON = f'<img class="brand-icon" src="{FAVICON}" alt="" width="24" height="24">' if FAVICON else ""
 
 STYLE = """
 * { box-sizing: border-box; }
@@ -79,7 +81,8 @@ a.nav-arrow:hover { background: #dce8df; }
 }
 h1, h2, h3 { font-family: Georgia, serif; line-height: 1.2; }
 h1 { font-size: 18px; margin: 0; }
-h1 a { color: inherit; text-decoration: none; }
+h1 a { display: inline-flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
+.brand-icon { width: 24px; height: 24px; border-radius: 5px; flex: none; }
 h1 a:hover { text-decoration: underline; }
 h2 { font-size: 1.55rem; margin: .7em 0 .6em; }
 h3 { font-size: 19.5px; font-weight: normal; margin: 0 0 .4rem; }
@@ -119,6 +122,7 @@ mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; }
 .meta { color: #40564e; font-size: 13px; }
 footer { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid #c8d1c9; color: #53625a; font-size: 12px; }
 footer p { margin: 0; }
+.intro { margin: 14px 0 4px; color: #40564e; font-size: 14.5px; line-height: 1.55; }
 """
 
 MATHJAX = """<script>
@@ -233,7 +237,7 @@ def header(output_dir, days, day=None, latest=False):
             if day else "")
     return f"""<header>
 <nav aria-label="Navigation">
-<h1><a href="{home}">arXiv Math Watch</a></h1>
+<h1><a href="{home}">{BRAND_ICON}arXiv Math Watch</a></h1>
 {date}{tools}
 {watch_sites(output_dir, prefix)}
 </nav>
@@ -243,6 +247,11 @@ def header(output_dir, days, day=None, latest=False):
 ABOUT = ("<strong>Automated selection of new arXiv papers, not reviewed.</strong> "
          "Thank you to arXiv for use of its open access interoperability.")
 GENERATED = re.compile(r"<footer>.*? · Generated on ([^<]*)</p>", re.S)
+
+
+# The line under the header, as in AIM and TCW.
+INTRO = ('<p class="intro">Automatic daily selection of new arXiv papers in mathematics, ranked by '
+         'keywords and authors, with links to abstracts, full texts and PDFs.</p>')
 
 
 def generated_now():
@@ -292,7 +301,8 @@ def refresh_pages(output_dir):
                 write_page(path, updated)
             continue
         updated = re.sub(r"<style>.*?</style>", lambda _: f"<style>{STYLE}</style>", text, count=1, flags=re.S)
-        updated = re.sub(r"<header>.*?</header>", lambda _: header(output_dir, days, **options),
+        updated = re.sub(r'<header>.*?</header>\n(?:<p class="intro">.*?</p>\n)?',
+                         lambda _: header(output_dir, days, **options) + "\n" + INTRO + "\n",
                          updated, count=1, flags=re.S)
         generated = GENERATED.search(text)
         updated = re.sub(r"</main>\n(?:<footer>.*?</footer>\n)?",
@@ -317,6 +327,7 @@ def page(title, top, body, has_papers=False, heading="", generated=None):
 {mathjax}</head>
 <body>
 {top}
+{INTRO}
 <main>
 {main_heading}{body}
 </main>
