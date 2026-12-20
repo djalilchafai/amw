@@ -37,7 +37,7 @@ body { max-width: 1238px; margin: auto; padding: 0 24px 2rem; font: 1rem/1.5 sys
 header { border-bottom: 2px solid #29554b; }
 header > nav { min-height: 56px; flex-wrap: nowrap; }
 header h1, .edition-date { white-space: nowrap; }
-/* Header, as in AIM and TCW: name and date; the site's links and GitHub; the sister sites. */
+/* Header, as in AIM and TCW: name and date; the site's links; the sister sites. */
 nav, .nav-links { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem 1rem; }
 .edition-date, .nav-links { color: #53625a; font-size: .9rem; }
 .nav-links { margin-left: auto; min-width: 0; justify-content: flex-end; }
@@ -103,6 +103,7 @@ article p { margin: .25rem 0; }
 p.abstract { max-width: 95ch; margin-top: .55rem; }
 mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; }
 .meta { color: #40564e; font-size: .9rem; }
+footer { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid #c8d1c9; color: #53625a; font-size: .8rem; }
 """
 
 MATHJAX = """<script>
@@ -221,14 +222,17 @@ def header(output_dir, days, day=None, latest=False):
     return f"""<header>
 <nav aria-label="Navigation">
 <h1><a href="{home}">arXiv Math Watch</a></h1>
-{date}<div class="nav-links">{navigation}<a class="repo-link" href="https://github.com/djalilchafai/amw">GitHub</a></div>
+{date}<div class="nav-links">{navigation}</div>
 {watch_sites(output_dir, prefix)}
 </nav>
 </header>"""
 
 
+FOOTER = '<footer><a href="https://github.com/djalilchafai/amw">Source code on GitHub</a></footer>'
+
+
 def refresh_pages(output_dir):
-    """Rebuild the style and header of every saved page; the rest is left untouched."""
+    """Rebuild the style, header and footer of every saved page; the rest is left untouched."""
     days = saved_days(output_dir)
     pages = [(output_dir / "index.html", {"day": days[0] if days else None, "latest": True}),
              (output_dir / "archives" / "index.html", {})]
@@ -239,6 +243,8 @@ def refresh_pages(output_dir):
         text = path.read_text(encoding="utf-8")
         updated = re.sub(r"<style>.*?</style>", lambda _: f"<style>{STYLE}</style>", text, count=1, flags=re.S)
         updated = re.sub(r"<header>.*?</header>", lambda _: header(output_dir, days, **options),
+                         updated, count=1, flags=re.S)
+        updated = re.sub(r"</main>\n(?:<footer>.*?</footer>\n)?", lambda _: f"</main>\n{FOOTER}\n",
                          updated, count=1, flags=re.S)
         if updated != text:
             write_page(path, updated)
@@ -262,6 +268,7 @@ def page(title, top, body, has_papers=False, heading=""):
 <main>
 {main_heading}{body}
 </main>
+{FOOTER}
 {script}
 </body>
 </html>

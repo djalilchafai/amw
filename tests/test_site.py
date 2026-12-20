@@ -67,7 +67,7 @@ class PublicationTest(unittest.TestCase):
             self.assertIn(f'<time class="edition-date" datetime="{day}">{label}</time>', nav)
         self.assertIn("<main>\n<h2>Archives</h2>", listing)
         for document in (home, archive, latest, listing):
-            self.assertIn('href="https://github.com/djalilchafai/amw">GitHub</a>', document)
+            self.assertIn('href="https://github.com/djalilchafai/amw">Source code on GitHub</a></footer>', document)
         for category in CATEGORIES:
             self.assertIn(category, archive)
         self.assertNotIn("example.Out", archive)
@@ -126,7 +126,8 @@ class PublicationTest(unittest.TestCase):
         current = path.read_text()
         style = current[current.index("<style>"):current.index("</style>")]
         top = current[current.index("<header>"):current.index("</header>")]
-        path.write_text(current.replace(style, "<style>old").replace(
+        footer = current[current.index("<footer>"):current.index("</footer>") + len("</footer>\n")]
+        path.write_text(current.replace(footer, "").replace(style, "<style>old").replace(
             top, '<header>\n<nav aria-label="Navigation">\n<h2 class="edition-heading">Edition for 2026-12-15</h2>\n</nav>\n'))
         import datetime as dt
         with patch("site_output.today", return_value=dt.date(2026, 12, 19)):  # Saturday
