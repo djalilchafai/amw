@@ -76,10 +76,10 @@ class PublicationTest(unittest.TestCase):
         self.assertIn('href="./" aria-label="All editions"', archive)
         self.assertIn('href="2026-12-16.html" rel="next"', archive)
         self.assertIn('href="2026-12-15.html" rel="prev"', latest)
-        self.assertIn('title="Next edition">→</a>', archive)
-        self.assertIn('title="Previous edition">←</a>', latest)
+        self.assertIn('title="Next edition">▶</a>', archive)
+        self.assertIn('title="Previous edition">◀</a>', latest)
         self.assertIn('href="archives/2026-12-15.html" rel="prev"', home)
-        self.assertIn('title="Next edition unavailable">→</span>', home)
+        self.assertIn('title="Next edition unavailable">▶</span>', home)
         self.assertLess(listing.index("2026-12-16.html"), listing.index("2026-12-15.html"))
         self.assertIn('<h3 data-score="3"><span class="paper-title" tabindex="0" '
                       'aria-describedby="score-2612.00001">Sample topic &amp; test subject '

@@ -53,11 +53,14 @@ html { scrollbar-gutter: stable; }
 .watch-sites > * { padding: 4px 8px; border-radius: 5px; color: #40564e; text-decoration: none; }
 .watch-sites a:hover { background: #dce8df; color: #1a584a; }
 .watch-sites [aria-current] { background: #e8eee8; color: #202b29; }
-.edition-pager { display: inline-flex; gap: .25rem; }
-.nav-arrow { display: inline-grid; place-items: center; width: 2rem; height: 2rem;
-             border-radius: .3rem; font-size: 1.25rem; }
-.nav-links a.nav-arrow:hover { background: #e8eee8; text-decoration: none; }
-.nav-arrow[aria-disabled] { opacity: .4; }
+/* Navigation buttons, the same in AIM and AMW. */
+.edition-pager { display: inline-flex; gap: .35rem; }
+.nav-arrow { display: inline-grid; place-items: center; min-width: 2.35rem; min-height: 2rem;
+             border: 1px solid #b3c2b9; border-radius: .3rem; background: #e8eee8;
+             font-size: 1.15rem; }
+.nav-links a.nav-arrow { color: #1a584a; }
+.nav-links a.nav-arrow:hover { background: #dce8df; text-decoration: none; }
+.nav-arrow[aria-disabled] { color: #53625a; background: transparent; border-color: #c8d1c9; }
 @media (max-width: 720px) {
     header > nav { flex-wrap: wrap; padding-bottom: .5rem; }
     .watch-sites { order: 1; margin-left: auto; }
@@ -309,8 +312,8 @@ def paper_html(paper):
 
 def edition_pager(previous=None, following=None, prefix=""):
     links = []
-    for neighbor, label, triangle, relation in ((previous, "Previous edition", "←", "prev"),
-                                                (following, "Next edition", "→", "next")):
+    for neighbor, label, triangle, relation in ((previous, "Previous edition", "◀", "prev"),
+                                                (following, "Next edition", "▶", "next")):
         if neighbor:
             links.append(f'<a class="nav-arrow" href="{prefix}{neighbor}.html" rel="{relation}" '
                          f'aria-label="{label}" title="{label}">{triangle}</a>')
