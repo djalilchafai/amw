@@ -33,25 +33,41 @@ FAVICON_LINK = favicon_link()
 STYLE = """
 * { box-sizing: border-box; }
 :root { color-scheme: light; background: #f7f5ef; color: #202b29; }
-body { max-width: 76rem; margin: auto; padding: .8rem clamp(.75rem, 2vw, 1.35rem) 2rem;
-       font: 1rem/1.5 system-ui, sans-serif; }
-header { border-bottom: 2px solid #29554b; padding-bottom: .5rem; }
-nav, .nav-links { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .8rem; }
-nav { gap: .45rem 1rem; }
-.nav-links, .repo-link { font-size: .9rem; }
-.repo-link { margin-left: auto; }
-.edition-pager { display: inline-flex; gap: .35rem; }
-.nav-arrow { display: inline-grid; place-items: center; min-width: 2.35rem;
-             min-height: 2rem; border: 1px solid #b3c2b9; border-radius: .3rem;
-             background: #e8eee8; font-size: 1.15rem; text-decoration: none; }
-a.nav-arrow:hover { background: #dce8df; }
-.nav-arrow[aria-disabled] { color: #53625a; background: transparent; border-color: #c8d1c9; }
+body { max-width: 1238px; margin: auto; padding: 0 24px 2rem; font: 1rem/1.5 system-ui, sans-serif; }
+header { border-bottom: 2px solid #29554b; }
+header > nav { min-height: 56px; flex-wrap: nowrap; }
+header h1, .edition-date { white-space: nowrap; }
+/* Header, as in AIM and TCW: name and date; the site's links and GitHub; the sister sites. */
+nav, .nav-links { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem 1rem; }
+.edition-date, .nav-links { color: #53625a; font-size: .9rem; }
+.nav-links { margin-left: auto; min-width: 0; justify-content: flex-end; }
+.nav-links a { color: inherit; text-decoration: none; }
+.nav-links a:hover { color: #1a584a; text-decoration: underline; }
+/* Sister sites: same width, height and font in AIM, AMW and TCW, so that each
+   label stays under the mouse from one site to the next. */
+html { scrollbar-gutter: stable; }
+.watch-sites { display: flex; align-items: center; gap: 2px; margin: 14px 0 0 16px; padding-left: 12px;
+               align-self: flex-start;
+               border-left: 1px solid #c8d1c9; font: 500 14px/20px system-ui, sans-serif;
+               letter-spacing: 0; white-space: nowrap; }
+.watch-sites > * { padding: 4px 8px; border-radius: 5px; color: #40564e; text-decoration: none; }
+.watch-sites a:hover { background: #dce8df; color: #1a584a; }
+.watch-sites [aria-current] { background: #e8eee8; color: #202b29; }
+.edition-pager { display: inline-flex; gap: .25rem; }
+.nav-arrow { display: inline-grid; place-items: center; width: 2rem; height: 2rem;
+             border-radius: .3rem; font-size: 1.25rem; }
+.nav-links a.nav-arrow:hover { background: #e8eee8; text-decoration: none; }
+.nav-arrow[aria-disabled] { opacity: .4; }
+@media (max-width: 720px) {
+    header > nav { flex-wrap: wrap; padding-bottom: .5rem; }
+    .watch-sites { order: 1; margin-left: auto; }
+    .nav-links { order: 2; flex-basis: 100%; margin-left: 0; }
+}
 h1, h2, h3 { font-family: Georgia, serif; line-height: 1.2; }
 h1 { font-size: 1.25rem; margin: 0; }
 h1 a { color: inherit; text-decoration: none; }
 h1 a:hover { text-decoration: underline; }
 h2 { font-size: 1.55rem; margin: .7em 0 .6em; }
-.edition-heading { font-size: 1rem; margin: 0; }
 h3 { font-size: 1.35rem; margin: 0 0 .5rem; }
 h3[data-score] { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr);
                  justify-items: start; gap: .55rem; }
@@ -152,7 +168,6 @@ document.addEventListener("click", async (event) => {
 # this one (same parent directory); nothing is shown when none is found.
 WATCH_SITES = (("aim", "AIM", "AI & Maths Watch"), ("amw", "AMW", "arXiv Math Watch"),
                ("tcw", "TCW", "Tau Ceti Watch"))
-WATCH_SITES_SPAN = re.compile(r'<span class="watch-sites">.*?</span>\n?')
 
 
 def watch_sites(output_dir, prefix):
@@ -161,33 +176,78 @@ def watch_sites(output_dir, prefix):
              if name != "amw" and (output_dir.parent / name / "index.html").is_file()}
     if not found:
         return ""
-    links = [(f'<strong title="{html.escape(title)}">{label}</strong>' if name == "amw"
+    links = [(f'<span aria-current="page" title="{html.escape(title)}">{label}</span>' if name == "amw"
               else f'<a href="{prefix}{name}/" title="{html.escape(title)}">{label}</a>')
              for name, label, title in WATCH_SITES if name == "amw" or name in found]
-    return '<span class="watch-sites">' + " · ".join(links) + "</span>\n"
+    return '<div class="watch-sites">' + "".join(links) + "</div>"
 
 
-def refresh_watch_sites(output_dir):
-    """Bring the sister-site links of every saved page up to date, archives included.
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
-    The links have no style of their own: a page keeps the style it was written with."""
-    pages = [(output_dir / "index.html", "../")]
-    pages += [(path, "../../") for path in sorted((output_dir / "archives").glob("*.html"))]
-    for path, prefix in pages:
-        if not path.is_file():
+
+def english_date(day):
+    """2026-12-18 -> 18 Dec 2026, as in AIM and TCW."""
+    date = dt.date.fromisoformat(day)
+    return f"{date.day} {MONTHS[date.month - 1]} {date.year}"
+
+
+def saved_days(output_dir):
+    """The dates of the saved editions, latest first."""
+    return sorted((path.stem for path in (output_dir / "archives").glob("*.html")
+                   if re.fullmatch(r"\d{4}-\d{2}-\d{2}", path.stem)), reverse=True)
+
+
+def header(output_dir, days, day=None, latest=False):
+    """The header of the latest page (latest), of an archived edition (day) or of the listing.
+
+    It depends only on the saved editions and the sister sites: every run rebuilds it
+    in every page, so that old archives follow the current layout and neighbours."""
+    if latest:
+        home, prefix = "./", "../"
+        previous = days[1] if len(days) > 1 else None
+        navigation = (f'<a href="archives/{day}.html">Permalink</a><a href="archives/">Archives</a>'
+                      + edition_pager(previous=previous, prefix="archives/"))
+    elif day:
+        home, prefix = "../", "../../"
+        index = days.index(day)
+        navigation = archive_navigation(previous=days[index + 1] if index + 1 < len(days) else None,
+                                        following=days[index - 1] if index > 0 else None)
+    else:
+        home, prefix = "../", "../../"
+        navigation = ('<a class="nav-arrow" href="../" aria-label="Latest edition" '
+                      'title="Latest edition">↑</a>')
+    date = (f'<time class="edition-date" datetime="{day}">{english_date(day)}</time>\n'
+            if day else "")
+    return f"""<header>
+<nav aria-label="Navigation">
+<h1><a href="{home}">arXiv Math Watch</a></h1>
+{date}<div class="nav-links">{navigation}<a class="repo-link" href="https://github.com/djalilchafai/amw">GitHub</a></div>
+{watch_sites(output_dir, prefix)}
+</nav>
+</header>"""
+
+
+def refresh_pages(output_dir):
+    """Rebuild the style and header of every saved page; the rest is left untouched."""
+    days = saved_days(output_dir)
+    pages = [(output_dir / "index.html", {"day": days[0] if days else None, "latest": True}),
+             (output_dir / "archives" / "index.html", {})]
+    pages += [(output_dir / "archives" / f"{day}.html", {"day": day}) for day in days]
+    for path, options in pages:
+        if not path.is_file() or (options.get("latest") and not days):
             continue
         text = path.read_text(encoding="utf-8")
-        updated = WATCH_SITES_SPAN.sub("", text, count=1).replace(
-            '<a class="repo-link"', watch_sites(output_dir, prefix) + '<a class="repo-link"', 1)
+        updated = re.sub(r"<style>.*?</style>", lambda _: f"<style>{STYLE}</style>", text, count=1, flags=re.S)
+        updated = re.sub(r"<header>.*?</header>", lambda _: header(output_dir, days, **options),
+                         updated, count=1, flags=re.S)
         if updated != text:
             write_page(path, updated)
 
 
-def page(title, heading, body, navigation, has_papers=False, home="./", edition=False, sites=""):
+def page(title, top, body, has_papers=False, heading=""):
     script = f"<script>{PAPER_SCRIPT}</script>" if has_papers else ""
     mathjax = MATHJAX if has_papers else ""
-    edition_heading = f'<h2 class="edition-heading">{heading}</h2>\n' if edition else ""
-    main_heading = "" if edition else f"<h2>{heading}</h2>\n"
+    main_heading = f"<h2>{heading}</h2>\n" if heading else ""
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -198,13 +258,7 @@ def page(title, heading, body, navigation, has_papers=False, home="./", edition=
 <style>{STYLE}</style>
 {mathjax}</head>
 <body>
-<header>
-<nav aria-label="Navigation">
-<h1><a href="{home}">arXiv Math Watch</a></h1>
-{edition_heading}<div class="nav-links">{navigation}</div>
-{sites}<a class="repo-link" href="https://github.com/djalilchafai/amw">GitHub</a>
-</nav>
-</header>
+{top}
 <main>
 {main_heading}{body}
 </main>
@@ -248,8 +302,8 @@ def paper_html(paper):
 
 def edition_pager(previous=None, following=None, prefix=""):
     links = []
-    for neighbor, label, triangle, relation in ((previous, "Previous edition", "◀", "prev"),
-                                                (following, "Next edition", "▶", "next")):
+    for neighbor, label, triangle, relation in ((previous, "Previous edition", "←", "prev"),
+                                                (following, "Next edition", "→", "next")):
         if neighbor:
             links.append(f'<a class="nav-arrow" href="{prefix}{neighbor}.html" rel="{relation}" '
                          f'aria-label="{label}" title="{label}">{triangle}</a>')
@@ -287,9 +341,8 @@ def publish(output_dir, fetch_entries, select_papers):
             fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
             raise RuntimeError("another AMW publication is in progress") from error
-        # Saved pages follow the sister sites even when no edition is published.
-        refresh_watch_sites(output_dir)
-        top, deep = watch_sites(output_dir, "../"), watch_sites(output_dir, "../../")
+        # Saved pages follow the layout and the sister sites even when no edition is published.
+        refresh_pages(output_dir)
 
         entries, failed = fetch_entries()
         if failed:
@@ -310,42 +363,24 @@ def publish(output_dir, fetch_entries, select_papers):
         day = dt.date.fromisoformat(max(dates)).isoformat()
 
         archives = output_dir / "archives"
-        days = {path.stem for path in archives.glob("*.html")
-                if re.fullmatch(r"\d{4}-\d{2}-\d{2}", path.stem)}
-        if days and day < max(days):
-            print(f"The received edition ({day}) is older than the latest archive ({max(days)}).")
+        days = saved_days(output_dir)
+        if days and day < days[0]:
+            print(f"The received edition ({day}) is older than the latest archive ({days[0]}).")
             return
 
         papers = select_papers(entry for date, entry in dated_entries if date == day)
         body = "\n".join(map(paper_html, papers)) or "<p>No papers selected for this edition.</p>"
         archives.mkdir(exist_ok=True)
-        days.add(day)
-        ordered_days = sorted(days, reverse=True)
-        previous = ordered_days[1] if len(ordered_days) > 1 else None
-        listing = "\n".join(f'<li><a href="{date}.html">{date}</a></li>'
-                            for date in ordered_days)
-        heading = f'Edition for <time datetime="{day}">{day}</time>'
-        write_page(archives / f"{day}.html", page(
-            day, heading, body, archive_navigation(previous=previous),
-            has_papers=bool(papers), home="../", edition=True, sites=deep))
-        if previous:
-            path = archives / f"{previous}.html"
-            older = ordered_days[2] if len(ordered_days) > 2 else None
-            previous_html = path.read_text(encoding="utf-8")
-            navigation = archive_navigation(previous=older, following=day)
-            updated = re.sub(r'(<div class="nav-links">).*?(</div>)',
-                             lambda match: match[1] + navigation + match[2], previous_html, count=1)
-            if updated != previous_html:
-                write_page(path, updated)
-        write_page(archives / "index.html", page(
-            "Archives", "Archives", f"<ul>{listing}</ul>",
-            '<a class="nav-arrow" href="../" aria-label="Latest edition" '
-            'title="Latest edition">↑</a>', home="../", sites=deep))
-        write_page(output_dir / "index.html", page(
-            day, heading, body, f'<a href="archives/{day}.html">Permalink</a>'
-                               '<a href="archives/">Archives</a>'
-                               + edition_pager(previous=previous, prefix="archives/"),
-            has_papers=bool(papers), edition=True, sites=top))
+        days = sorted(set(days) | {day}, reverse=True)
+        listing = "\n".join(f'<li><a href="{date}.html">{english_date(date)}</a></li>' for date in days)
+        write_page(archives / f"{day}.html", page(day, header(output_dir, days, day=day), body,
+                                                   has_papers=bool(papers)))
+        write_page(archives / "index.html", page("Archives", header(output_dir, days),
+                                                  f"<ul>{listing}</ul>", heading="Archives"))
+        write_page(output_dir / "index.html", page(day, header(output_dir, days, day=day, latest=True),
+                                                    body, has_papers=bool(papers)))
+        # The previous edition gains its link to this one.
+        refresh_pages(output_dir)
         print(f"Published the {day} edition to {output_dir} ({len(papers)} papers).")
     finally:
         os.close(directory)

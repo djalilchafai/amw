@@ -63,9 +63,8 @@ class PublicationTest(unittest.TestCase):
         self.assertIn("<title>AMW - Archives</title>", listing)
         for document, day in ((home, "2026-12-16"), (archive, "2026-12-15")):
             nav = document.split('<nav aria-label="Navigation">', 1)[1].split("</nav>", 1)[0]
-            self.assertIn(f'<h2 class="edition-heading">Edition for <time datetime="{day}">'
-                          f'{day}</time></h2>', nav)
-            self.assertEqual(document.count("Edition for "), 1)
+            label = {"2026-12-16": "16 Dec 2026", "2026-12-15": "15 Dec 2026"}[day]
+            self.assertIn(f'<time class="edition-date" datetime="{day}">{label}</time>', nav)
         self.assertIn("<main>\n<h2>Archives</h2>", listing)
         for document in (home, archive, latest, listing):
             self.assertIn('href="https://github.com/djalilchafai/amw">GitHub</a>', document)
@@ -77,10 +76,10 @@ class PublicationTest(unittest.TestCase):
         self.assertIn('href="./" aria-label="All editions"', archive)
         self.assertIn('href="2026-12-16.html" rel="next"', archive)
         self.assertIn('href="2026-12-15.html" rel="prev"', latest)
-        self.assertIn('title="Next edition">▶</a>', archive)
-        self.assertIn('title="Previous edition">◀</a>', latest)
+        self.assertIn('title="Next edition">→</a>', archive)
+        self.assertIn('title="Previous edition">←</a>', latest)
         self.assertIn('href="archives/2026-12-15.html" rel="prev"', home)
-        self.assertIn('title="Next edition unavailable">▶</span>', home)
+        self.assertIn('title="Next edition unavailable">→</span>', home)
         self.assertLess(listing.index("2026-12-16.html"), listing.index("2026-12-15.html"))
         self.assertIn('<h3 data-score="3"><span class="paper-title" tabindex="0" '
                       'aria-describedby="score-2612.00001">Sample topic &amp; test subject '
@@ -103,7 +102,7 @@ class PublicationTest(unittest.TestCase):
 
     def test_sister_sites_are_linked_only_when_found_next_to_the_output(self):
         self.publish([entry(CATEGORIES[1], "2026-12-15")])
-        self.assertNotIn('<span class="watch-sites"', (self.output / "index.html").read_text())
+        self.assertNotIn('<div class="watch-sites"', (self.output / "index.html").read_text())
         (self.output.parent / "tcw").mkdir()
         (self.output.parent / "tcw/index.html").write_text("")
         import datetime as dt
@@ -112,14 +111,27 @@ class PublicationTest(unittest.TestCase):
         for path, prefix in (("index.html", "../"), ("archives/index.html", "../../"),
                              ("archives/2026-12-15.html", "../../")):
             text = (self.output / path).read_text()
-            self.assertEqual(text.count('<span class="watch-sites">'), 1)
+            self.assertEqual(text.count('<div class="watch-sites">'), 1)
             self.assertIn(f'<a href="{prefix}tcw/" title="Tau Ceti Watch">TCW</a>', text)
-            self.assertIn('<strong title="arXiv Math Watch">AMW</strong>', text)
+            self.assertIn('<span aria-current="page" title="arXiv Math Watch">AMW</span>', text)
             self.assertNotIn("aim/", text)
         (self.output.parent / "tcw/index.html").unlink()
         self.publish([entry(CATEGORIES[1], "2026-12-16")])
         for path in self.output.rglob("*.html"):
-            self.assertNotIn('<span class="watch-sites"', path.read_text())
+            self.assertNotIn('<div class="watch-sites"', path.read_text())
+
+    def test_old_pages_follow_the_current_header_and_style(self):
+        self.publish([entry(CATEGORIES[1], "2026-12-15")])
+        path = self.output / "archives/2026-12-15.html"
+        current = path.read_text()
+        style = current[current.index("<style>"):current.index("</style>")]
+        top = current[current.index("<header>"):current.index("</header>")]
+        path.write_text(current.replace(style, "<style>old").replace(
+            top, '<header>\n<nav aria-label="Navigation">\n<h2 class="edition-heading">Edition for 2026-12-15</h2>\n</nav>\n'))
+        import datetime as dt
+        with patch("site_output.today", return_value=dt.date(2026, 12, 19)):  # Saturday
+            self.publish([])
+        self.assertEqual(path.read_text(), current)
 
     def test_incomplete_or_stale_feed_preserves_latest_edition(self):
         self.publish([entry(CATEGORIES[1], "2026-12-16")])
