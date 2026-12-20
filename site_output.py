@@ -42,7 +42,7 @@ header h1, .edition-date { white-space: nowrap; }
    the three sites, so that the mouse need not move from one site to the next. */
 [hidden] { display: none !important; }
 nav { display: flex; align-items: center; gap: 12px; }
-.edition-date { color: #53625a; font-size: .9rem; }
+.edition-date { color: #53625a; font-size: 13px; }
 html { scrollbar-gutter: stable; }
 .site-tools { display: flex; align-items: center; gap: 12px; margin: 12px 0 0 auto; align-self: flex-start; }
 .site-search input { box-sizing: border-box; width: clamp(120px, calc(100vw - 700px), 260px); height: 32px;
@@ -68,11 +68,11 @@ a.nav-arrow:hover { background: #dce8df; }
     .site-search { flex: 1; } .site-search input { width: 100%; }
 }
 h1, h2, h3 { font-family: Georgia, serif; line-height: 1.2; }
-h1 { font-size: 1.25rem; margin: 0; }
+h1 { font-size: 18px; margin: 0; }
 h1 a { color: inherit; text-decoration: none; }
 h1 a:hover { text-decoration: underline; }
 h2 { font-size: 1.55rem; margin: .7em 0 .6em; }
-h3 { font-size: 1.35rem; margin: 0 0 .5rem; }
+h3 { font-size: 19.5px; margin: 0 0 .4rem; }
 h3[data-score] { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr);
                  justify-items: start; gap: .55rem; }
 h3[data-score]::before {
@@ -96,7 +96,7 @@ a { color: #1a584a; text-underline-offset: .17em; }
 a:focus-visible, button:focus-visible, .paper-title:focus-visible {
     outline: 2px solid currentColor; outline-offset: 3px;
 }
-article { border-top: 1px solid #c8d1c9; padding: .8rem 0; overflow-wrap: anywhere; }
+article { border-top: 1px solid #c8d1c9; padding: .8rem 0; overflow-wrap: anywhere; font-size: 14px; }
 main > article:first-child { border-top: 0; }
 article p { margin: .25rem 0; }
 .paper-links { display: flex; flex-wrap: wrap; align-items: baseline;
@@ -106,8 +106,9 @@ article p { margin: .25rem 0; }
 .summary-toggle:hover { background: #dce8df; }
 p.abstract { max-width: 95ch; margin-top: .55rem; }
 mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; }
-.meta { color: #40564e; font-size: .9rem; }
-footer { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid #c8d1c9; color: #53625a; font-size: .8rem; }
+.meta { color: #40564e; font-size: 13px; }
+footer { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid #c8d1c9; color: #53625a; font-size: 12px; }
+footer p { margin: 0; }
 """
 
 MATHJAX = """<script>
@@ -229,7 +230,23 @@ def header(output_dir, days, day=None, latest=False):
 </header>"""
 
 
-FOOTER = '<footer><a href="https://github.com/djalilchafai/amw">Source code on GitHub</a></footer>'
+ABOUT = ("<strong>Automated selection, not reviewed, and may contain errors:</strong> new arXiv "
+         "papers in the chosen categories, scored by keywords and authors. Thank you to arXiv "
+         "for use of its open access interoperability.")
+GENERATED = re.compile(r"<footer>.*? · Generated on ([^<]*)</p>", re.S)
+
+
+def generated_now():
+    now = dt.datetime.now().astimezone()
+    return f"{english_date(now.date().isoformat())} · {now:%H:%M %Z}"
+
+
+def footer(generated=None):
+    """What the site is; its source code and when the page was generated (if known),
+    as in AIM and TCW. Rebuilding an old page keeps its own generation time."""
+    stamp = f" · Generated on {generated}" if generated else ""
+    return (f'<footer><p>{ABOUT}</p><p><a href="https://github.com/djalilchafai/amw">'
+            f'Source code on GitHub</a>{stamp}</p></footer>')
 
 
 def refresh_pages(output_dir):
@@ -245,13 +262,15 @@ def refresh_pages(output_dir):
         updated = re.sub(r"<style>.*?</style>", lambda _: f"<style>{STYLE}</style>", text, count=1, flags=re.S)
         updated = re.sub(r"<header>.*?</header>", lambda _: header(output_dir, days, **options),
                          updated, count=1, flags=re.S)
-        updated = re.sub(r"</main>\n(?:<footer>.*?</footer>\n)?", lambda _: f"</main>\n{FOOTER}\n",
+        generated = GENERATED.search(text)
+        updated = re.sub(r"</main>\n(?:<footer>.*?</footer>\n)?",
+                         lambda _: f"</main>\n{footer(generated and generated[1])}\n",
                          updated, count=1, flags=re.S)
         if updated != text:
             write_page(path, updated)
 
 
-def page(title, top, body, has_papers=False, heading=""):
+def page(title, top, body, has_papers=False, heading="", generated=None):
     script = f"<script>{PAPER_SCRIPT}</script>" if has_papers else ""
     mathjax = MATHJAX if has_papers else ""
     main_heading = f"<h2>{heading}</h2>\n" if heading else ""
@@ -269,7 +288,7 @@ def page(title, top, body, has_papers=False, heading=""):
 <main>
 {main_heading}{body}
 </main>
-{FOOTER}
+{footer(generated)}
 {script}
 </body>
 </html>
@@ -309,28 +328,27 @@ def paper_html(paper):
 
 
 def site_tools(up, previous=None, following=None, prefix=""):
-    """Search, previous and next edition, all editions (up, None on the listing itself).
+    """Search, all editions (up, None on the listing itself), previous and next edition.
 
     The search filters the papers of the page, or the dates of the listing, without any
     request; the script lives in the header, which every run rebuilds in every page."""
-    links = []
-    if up is None:
-        up_link = '<span class="nav-arrow" aria-current="page" title="All editions">▲</span>'
+    if up is None:  # greyed arrows keep every button in place
+        links = ['<span class="nav-arrow" aria-current="page" title="All editions">▲</span>']
     else:
-        up_link = f'<a class="nav-arrow" href="{up}" aria-label="All editions" title="All editions">▲</a>'
-        for neighbor, label, triangle, relation in ((previous, "Previous edition", "◀", "prev"),
-                                                    (following, "Next edition", "▶", "next")):
-            if neighbor:
-                links.append(f'<a class="nav-arrow" href="{prefix}{neighbor}.html" rel="{relation}" '
-                             f'aria-label="{label}" title="{label}">{triangle}</a>')
-            else:
-                links.append(f'<span class="nav-arrow" aria-disabled="true" '
-                             f'aria-label="{label} unavailable" title="{label} unavailable">'
-                             f'{triangle}</span>')
+        links = [f'<a class="nav-arrow" href="{up}" aria-label="All editions" title="All editions">▲</a>']
+    for neighbor, label, triangle, relation in ((previous, "Previous edition", "◀", "prev"),
+                                                (following, "Next edition", "▶", "next")):
+        if neighbor:
+            links.append(f'<a class="nav-arrow" href="{prefix}{neighbor}.html" rel="{relation}" '
+                         f'aria-label="{label}" title="{label}">{triangle}</a>')
+        else:
+            links.append(f'<span class="nav-arrow" aria-disabled="true" '
+                         f'aria-label="{label} unavailable" title="{label} unavailable">'
+                         f'{triangle}</span>')
     return ('<div class="site-tools"><div class="site-search" hidden>'
             '<input type="search" aria-label="Find in this page" placeholder="Title, author or keyword…">'
             '</div><span class="edition-pager" role="group" aria-label="Browse editions">'
-            + "".join(links) + up_link + "</span></div>\n<script>" + SEARCH_SCRIPT + "</script>")
+            + "".join(links) + "</span></div>\n<script>" + SEARCH_SCRIPT + "</script>")
 
 
 SEARCH_SCRIPT = """(() => {
@@ -398,12 +416,13 @@ def publish(output_dir, fetch_entries, select_papers):
         archives.mkdir(exist_ok=True)
         days = sorted(set(days) | {day}, reverse=True)
         listing = "\n".join(f'<li><a href="{date}.html">{english_date(date)}</a></li>' for date in days)
+        generated = generated_now()
         write_page(archives / f"{day}.html", page(day, header(output_dir, days, day=day), body,
-                                                   has_papers=bool(papers)))
-        write_page(archives / "index.html", page("Archives", header(output_dir, days),
-                                                  f"<ul>{listing}</ul>", heading="Archives"))
+                                                   has_papers=bool(papers), generated=generated))
+        write_page(archives / "index.html", page("Archives", header(output_dir, days), f"<ul>{listing}</ul>",
+                                                  heading="Archives", generated=generated))
         write_page(output_dir / "index.html", page(day, header(output_dir, days, day=day, latest=True),
-                                                    body, has_papers=bool(papers)))
+                                                    body, has_papers=bool(papers), generated=generated))
         # The previous edition gains its link to this one.
         refresh_pages(output_dir)
         print(f"Published the {day} edition to {output_dir} ({len(papers)} papers).")

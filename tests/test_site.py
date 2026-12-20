@@ -1,4 +1,5 @@
 import json
+import re
 from functools import partial
 import tempfile
 import unittest
@@ -67,7 +68,8 @@ class PublicationTest(unittest.TestCase):
             self.assertIn(f'<time class="edition-date" datetime="{day}">{label}</time>', nav)
         self.assertIn("<main>\n<h2>Archives</h2>", listing)
         for document in (home, archive, latest, listing):
-            self.assertIn('href="https://github.com/djalilchafai/amw">Source code on GitHub</a></footer>', document)
+            self.assertRegex(document, r'href="https://github.com/djalilchafai/amw">Source code on GitHub</a>'
+                                       r' · Generated on \d+ \w{3} \d{4} · \d\d:\d\d \w+</p></footer>')
         for category in CATEGORIES:
             self.assertIn(category, archive)
         self.assertNotIn("example.Out", archive)
@@ -129,12 +131,15 @@ class PublicationTest(unittest.TestCase):
         style = current[current.index("<style>"):current.index("</style>")]
         top = current[current.index("<header>"):current.index("</header>")]
         footer = current[current.index("<footer>"):current.index("</footer>") + len("</footer>\n")]
-        path.write_text(current.replace(footer, "").replace(style, "<style>old").replace(
+        stamp = re.search(r"Generated on ([^<]*)</p>", footer)[1]
+        old_footer = "<footer><p>old</p><p>GitHub · Generated on 15 Dec 2026 · 08:00 CET</p></footer>\n"
+        path.write_text(current.replace(footer, old_footer).replace(style, "<style>old").replace(
             top, '<header>\n<nav aria-label="Navigation">\n<h2 class="edition-heading">Edition for 2026-12-15</h2>\n</nav>\n'))
         import datetime as dt
         with patch("site_output.today", return_value=dt.date(2026, 12, 19)):  # Saturday
             self.publish([])
-        self.assertEqual(path.read_text(), current)
+        # The page keeps its own generation time.
+        self.assertEqual(path.read_text(), current.replace(stamp, "15 Dec 2026 · 08:00 CET"))
 
     def test_incomplete_or_stale_feed_preserves_latest_edition(self):
         self.publish([entry(CATEGORIES[1], "2026-12-16")])
