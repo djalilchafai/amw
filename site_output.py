@@ -72,6 +72,7 @@ a.nav-arrow:hover { background: #dce8df; }
 /* On phones: the name and the sister sites, then the date, search and arrows. */
 @media (max-width: 480px) {
     body { padding-inline: 12px; }
+    header h1 { font-size: 14px; }
     .watch-sites { border-left: 0; padding-left: 0; }
     .watch-sites > * { padding: 4px 6px; }
     header > nav::after { content: ""; order: 2; flex-basis: 100%; height: 0; }
@@ -80,7 +81,7 @@ a.nav-arrow:hover { background: #dce8df; }
     .site-search input { min-width: 0; }
 }
 h1, h2, h3 { font-family: Georgia, serif; line-height: 1.2; }
-h1 { font-size: 18px; margin: 0; }
+h1 { font: 700 16px/1.2 system-ui, sans-serif; margin: 0; }
 h1 a { display: inline-flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
 .brand-icon { width: 24px; height: 24px; border-radius: 5px; flex: none; }
 h1 a:hover { text-decoration: underline; }
@@ -117,12 +118,22 @@ article p { margin: .25rem 0; }
 .summary-toggle { color: #1a584a; background: #e8eee8; border: 1px solid #b3c2b9;
                   border-radius: .3rem; padding: .12em .5em; font: inherit; cursor: pointer; }
 .summary-toggle:hover { background: #dce8df; }
-p.abstract { max-width: 95ch; margin-top: .55rem; }
+p.abstract { max-width: 95ch; margin-top: .55rem; font-size: 15px; }
+h3 + p { font-size: 13px; }
+article button, .summary-toggle { font-size: 12px; }
 mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; }
 .meta { color: #40564e; font-size: 13px; }
 footer { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid #c8d1c9; color: #53625a; font-size: 12px; }
 footer p { margin: 0; }
 .intro { margin: 14px 0 4px; color: #40564e; font-size: 14.5px; line-height: 1.55; }
+/* The line above the papers, as in AIM: title, count, and buttons for every abstract. */
+.section-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0 8px; }
+.section-header h2 { margin: 0; font: 700 13px/1.4 system-ui, sans-serif; letter-spacing: .025em; }
+.section-count { flex: 1; color: #40564e; font-size: 12px; }
+.controls { display: flex; gap: 8px; }
+.controls button { border: 1px solid #c8d1c9; background: #fffdf8; color: #40564e; border-radius: 5px;
+                   padding: 3px 9px; min-height: 26px; font-size: 12px; cursor: pointer; }
+.controls button:hover { border-color: #24594b; color: #24594b; }
 """
 
 MATHJAX = """<script>
@@ -284,6 +295,20 @@ def listing(output_dir, days, generated):
                 heading="Archives", generated=generated)
 
 
+SECTION = re.compile(r'<main>\n(?:<div class="section-header">.*?</div></div>\n)?', re.S)
+
+
+def section_header(text):
+    """The line above the papers of an edition, counted in its page."""
+    count = text.count('<article')
+    controls = ('<div class="controls" data-panel-controls hidden>'
+                '<button type="button" data-open="true">Expand all</button>'
+                '<button type="button" data-open="false">Collapse all</button></div>') if count else '<div></div>'
+    return ('<main>\n<div class="section-header"><h2>New papers</h2>'
+            f'<span class="section-count">{count} paper{"" if count == 1 else "s"}</span>'
+            + controls + '</div>\n')
+
+
 def refresh_pages(output_dir):
     """Rebuild the style, header and footer of every saved page; the rest is left untouched."""
     days = saved_days(output_dir)
@@ -304,6 +329,8 @@ def refresh_pages(output_dir):
         updated = re.sub(r'<header>.*?</header>\n(?:<p class="intro">.*?</p>\n)?',
                          lambda _: header(output_dir, days, **options) + "\n" + INTRO + "\n",
                          updated, count=1, flags=re.S)
+        if options.get("day"):
+            updated = SECTION.sub(lambda _: section_header(text), updated, count=1)
         generated = GENERATED.search(text)
         updated = re.sub(r"</main>\n(?:<footer>.*?</footer>\n)?",
                          lambda _: f"</main>\n{footer(generated and generated[1])}\n",
@@ -417,6 +444,21 @@ SEARCH_SCRIPT = """(() => {
   input.addEventListener('keydown', event => {
     if (event.key === 'Enter' && box.dataset.all && input.value.trim())
       location.href = box.dataset.all + '?q=' + encodeURIComponent(input.value.trim());
+  });
+  // Expand all / Collapse all: every abstract of the page.
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-panel-controls] button[data-open]');
+    if (!button) return;
+    for (const toggle of document.querySelectorAll('button.summary-toggle')) {
+      const abstract = document.getElementById(toggle.getAttribute('aria-controls'));
+      if (!abstract) continue;
+      abstract.hidden = button.dataset.open !== 'true';
+      toggle.setAttribute('aria-expanded', String(!abstract.hidden));
+    }
+  });
+  document.addEventListener('DOMContentLoaded', () => {
+    const controls = document.querySelector('[data-panel-controls]');
+    if (controls) controls.hidden = false;
   });
   const query = new URLSearchParams(location.search).get('q');
   if (query) document.addEventListener('DOMContentLoaded', () => { input.value = query; filter(); });

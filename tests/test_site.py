@@ -8,6 +8,7 @@ from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 import amw
+import site_output
 from site_output import paper_html, publish
 
 
@@ -133,6 +134,15 @@ class PublicationTest(unittest.TestCase):
         self.assertIn('data-all="archives/"', (self.output / "index.html").read_text())
         self.assertIn('data-all="./"', (self.output / "archives/2026-12-15.html").read_text())
         self.assertNotIn("data-all", listing.split("<script>", 1)[0].split("<header>", 1)[1])
+
+    def test_each_edition_has_one_line_above_its_papers(self):
+        self.publish([entry(CATEGORIES[1], "2026-12-15")])
+        site_output.refresh_pages(self.output)
+        home = (self.output / "index.html").read_text()
+        papers = home.count("<article")
+        self.assertEqual(home.count('<div class="section-header">'), 1)
+        self.assertIn(f'<h2>New papers</h2><span class="section-count">{papers} paper', home)
+        self.assertIn("data-panel-controls hidden", home)
 
     def test_old_pages_follow_the_current_header_and_style(self):
         self.publish([entry(CATEGORIES[1], "2026-12-15")])

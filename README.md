@@ -143,7 +143,8 @@ When the sister watch sites [AIM](https://github.com/djalilchafai/aim) or
 nothing is shown. ▲ lists every edition, ◀ and ▶ lead to the previous and next
 one, and the search box filters the papers of the page without any request; Enter
 searches every edition, by title and author, in the list of editions, and opening an
-edition from there keeps the search. Each run, even one that publishes nothing, rebuilds the
+edition from there keeps the search. Above the papers, a line gives their number, with
+buttons that expand or collapse every abstract. Each run, even one that publishes nothing, rebuilds the
 header, style and footer of all saved pages, so that older editions follow.
 
 Higher-scoring titles are darker and have a longer filled bar beside them.
