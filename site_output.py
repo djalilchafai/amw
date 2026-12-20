@@ -67,12 +67,22 @@ a.nav-arrow:hover { background: #dce8df; }
     .site-tools { order: 2; flex-basis: 100%; margin: 0; justify-content: flex-end; }
     .site-search { flex: 1; } .site-search input { width: 100%; }
 }
+/* On phones: the name and the sister sites, then the date, search and arrows. */
+@media (max-width: 480px) {
+    body { padding-inline: 12px; }
+    .watch-sites { border-left: 0; padding-left: 0; }
+    .watch-sites > * { padding: 4px 6px; }
+    header > nav::after { content: ""; order: 2; flex-basis: 100%; height: 0; }
+    .edition-date { order: 3; }
+    .site-tools { order: 4; flex: 1 1 0; min-width: 0; }
+    .site-search input { min-width: 0; }
+}
 h1, h2, h3 { font-family: Georgia, serif; line-height: 1.2; }
 h1 { font-size: 18px; margin: 0; }
 h1 a { color: inherit; text-decoration: none; }
 h1 a:hover { text-decoration: underline; }
 h2 { font-size: 1.55rem; margin: .7em 0 .6em; }
-h3 { font-size: 19.5px; margin: 0 0 .4rem; }
+h3 { font-size: 19.5px; font-weight: normal; margin: 0 0 .4rem; }
 h3[data-score] { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr);
                  justify-items: start; gap: .55rem; }
 h3[data-score]::before {
@@ -230,9 +240,8 @@ def header(output_dir, days, day=None, latest=False):
 </header>"""
 
 
-ABOUT = ("<strong>Automated selection, not reviewed, and may contain errors:</strong> new arXiv "
-         "papers in the chosen categories, scored by keywords and authors. Thank you to arXiv "
-         "for use of its open access interoperability.")
+ABOUT = ("<strong>Automated selection of new arXiv papers, not reviewed.</strong> "
+         "Thank you to arXiv for use of its open access interoperability.")
 GENERATED = re.compile(r"<footer>.*? · Generated on ([^<]*)</p>", re.S)
 
 
