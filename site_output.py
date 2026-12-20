@@ -312,8 +312,8 @@ def section_header(text):
     citing = len(CITATION.findall(text))
     citing = f' · {citing} with a citation' if citing else ''
     controls = ('<div class="controls" data-panel-controls hidden>'
-                '<button type="button" data-download disabled title="Saves the PDFs of the checked papers '
-                'in a folder chosen once (Chrome); Alt-click to choose another folder">Download selected</button>'
+                '<button type="button" data-download disabled title="Downloads the PDFs of the checked papers '
+                'in one ZIP file">Download selected</button>'
                 '<button type="button" data-open="true">Expand all</button>'
                 '<button type="button" data-open="false">Collapse all</button></div>') if count else '<div></div>'
     return ('<main>\n<div class="section-header">'
@@ -482,9 +482,8 @@ SEARCH_SCRIPT = """(() => {
       article.prepend(box);
     }
   });
-  // Download selected: the PDFs of the checked papers, named as by the PDF link, in a
-  // folder chosen once and remembered by the browser (Chrome); elsewhere, the usual
-  // download folder of the browser.
+  // Download selected: the PDFs of the checked papers, named as by the PDF link, in
+  // one ZIP file (stored, not compressed: PDFs already are), in every browser.
   const button = () => document.querySelector('[data-download]');
   const checked = () => [...document.querySelectorAll('input.pick:checked')];
   const count = () => {
@@ -493,62 +492,79 @@ SEARCH_SCRIPT = """(() => {
     button().textContent = n ? 'Download ' + n + ' selected' : 'Download selected';
   };
   document.addEventListener('change', event => { if (event.target.matches('input.pick')) count(); });
-  const store = (mode, action) => new Promise((resolve, reject) => {
-    const open = indexedDB.open('amw', 1);
-    open.onupgradeneeded = () => open.result.createObjectStore('folders');
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const request = action(open.result.transaction('folders', mode).objectStore('folders'));
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    };
+  const table = Array.from({length: 256}, (_, n) => {
+    for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1;
+    return n >>> 0;
   });
-  const folder = async choose => {
-    let dir = choose ? null : await store('readonly', s => s.get('pdf')).catch(() => null);
-    if (dir && await dir.requestPermission({mode: 'readwrite'}) !== 'granted') dir = null;
-    if (!dir) {
-      dir = await showDirectoryPicker({id: 'amw-pdf', mode: 'readwrite', startIn: 'documents'});
-      await store('readwrite', s => s.put(dir, 'pdf')).catch(() => {});
+  const crc32 = bytes => {
+    let c = 0xFFFFFFFF;
+    for (const b of bytes) c = table[(c ^ b) & 255] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  };
+  const zip = files => {
+    const now = new Date(), parts = [], central = [];
+    const time = now.getHours() << 11 | now.getMinutes() << 5 | now.getSeconds() >> 1;
+    const day = (now.getFullYear() - 1980) << 9 | (now.getMonth() + 1) << 5 | now.getDate();
+    let offset = 0;
+    for (const {name, bytes} of files) {
+      const path = new TextEncoder().encode(name), crc = crc32(bytes);
+      const local = new DataView(new ArrayBuffer(30)), entry = new DataView(new ArrayBuffer(46));
+      local.setUint32(0, 0x04034b50, true);
+      entry.setUint32(0, 0x02014b50, true);
+      entry.setUint16(4, 20, true);
+      for (const [view, at] of [[local, 4], [entry, 6]]) {
+        view.setUint16(at, 20, true);           // version needed
+        view.setUint16(at + 2, 0x0800, true);   // names in UTF-8
+        view.setUint16(at + 6, time, true);
+        view.setUint16(at + 8, day, true);
+        view.setUint32(at + 10, crc, true);
+        view.setUint32(at + 14, bytes.length, true);
+        view.setUint32(at + 18, bytes.length, true);
+        view.setUint16(at + 22, path.length, true);
+      }
+      entry.setUint32(42, offset, true);
+      parts.push(local, path, bytes);
+      central.push(entry, path);
+      offset += 30 + path.length + bytes.length;
     }
-    return dir;
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, files.length, true);
+    end.setUint16(10, files.length, true);
+    end.setUint32(12, central.reduce((n, part) => n + part.byteLength, 0), true);
+    end.setUint32(16, offset, true);
+    return new Blob([...parts, ...central, end], {type: 'application/zip'});
   };
   document.addEventListener('click', async event => {
     if (!event.target.closest('[data-download]') || button().disabled) return;
-    const status = document.querySelector('.download-status');
-    let dir = null;
-    if (window.showDirectoryPicker) {
-      try { dir = await folder(event.altKey); } catch { return; }
-    }
-    const boxes = checked();
-    let done = 0, failed = 0;
+    const status = document.querySelector('.download-status'), boxes = checked(), files = [];
+    const date = document.querySelector('.edition-date')?.getAttribute('datetime') || 'papers';
+    const name = 'AMW-' + date + '.zip';
+    let failed = 0;
     button().disabled = true;
     for (const box of boxes) {
       const link = box.closest('article').querySelector('a[data-filename]');
-      status.textContent = 'Downloading ' + (done + failed + 1) + ' of ' + boxes.length + '…';
+      status.textContent = 'Downloading ' + (files.length + failed + 1) + ' of ' + boxes.length + '…';
       try {
         const response = await fetch(link.href, {credentials: 'omit'});
         if (!response.ok || !response.headers.get('content-type')?.startsWith('application/pdf')) throw 0;
-        const blob = await response.blob();
-        if (dir) {
-          const file = await (await dir.getFileHandle(link.dataset.filename, {create: true})).createWritable();
-          await file.write(blob);
-          await file.close();
-        } else {
-          const url = URL.createObjectURL(blob), save = document.createElement('a');
-          save.href = url;
-          save.download = link.dataset.filename;
-          document.body.append(save);
-          save.click();
-          save.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 60000);
-        }
+        files.push({name: link.dataset.filename, bytes: new Uint8Array(await response.arrayBuffer())});
         box.checked = false;
-        done++;
       } catch {
         failed++;
       }
     }
-    status.textContent = done + ' saved' + (dir ? ' in ' + dir.name : '') + (failed ? ', ' + failed + ' unavailable' : '') + '.';
+    if (files.length) {
+      const url = URL.createObjectURL(zip(files)), save = document.createElement('a');
+      save.href = url;
+      save.download = name;
+      document.body.append(save);
+      save.click();
+      save.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+    status.textContent = (files.length ? files.length + ' in ' + name : 'Nothing saved')
+      + (failed ? ', ' + failed + ' unavailable' : '') + '.';
     count();
   });
   const query = new URLSearchParams(location.search).get('q');
