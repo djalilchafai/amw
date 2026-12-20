@@ -126,14 +126,19 @@ mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; }
 footer { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid #c8d1c9; color: #53625a; font-size: 12px; }
 footer p { margin: 0; }
 .intro { margin: 14px 0 4px; color: #40564e; font-size: 14.5px; line-height: 1.55; }
-/* The line above the papers, as in AIM: title, count, and buttons for every abstract. */
+/* The line above the papers, as in AIM: their number, and buttons for the papers. */
 .section-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0 8px; }
-.section-header h2 { margin: 0; font: 700 13px/1.4 system-ui, sans-serif; letter-spacing: .025em; }
-.section-count { flex: 1; color: #40564e; font-size: 12px; }
+.section-header h2 { margin: 0; font: 400 13px/1.4 system-ui, sans-serif; color: #40564e; }
 .controls { display: flex; gap: 8px; }
 .controls button { border: 1px solid #c8d1c9; background: #fffdf8; color: #40564e; border-radius: 5px;
                    padding: 3px 9px; min-height: 26px; font-size: 12px; cursor: pointer; }
 .controls button:hover { border-color: #24594b; color: #24594b; }
+.controls button:disabled { opacity: .5; cursor: default; border-color: #c8d1c9; color: #40564e; }
+/* A checkbox per paper, in a column left of the score bar, for Download selected. */
+main > article { position: relative; padding-left: 28px; }
+input.pick { position: absolute; left: 0; top: calc(.8rem + 4px); width: 16px; height: 16px; margin: 0;
+             accent-color: #24594b; cursor: pointer; }
+.download-status { flex: 1; color: #40564e; font-size: 12px; }
 """
 
 MATHJAX = """<script>
@@ -299,13 +304,19 @@ SECTION = re.compile(r'<main>\n(?:<div class="section-header">.*?</div></div>\n)
 
 
 def section_header(text):
-    """The line above the papers of an edition, counted in its page."""
+    """The line above the papers of an edition, counted in its page, with the papers
+    that cite the watched author, if any."""
     count = text.count('<article')
+    citing = re.findall(r'<strong class="meta"[^>]*>Cites (.*?) \(\d+\)</strong>', text)
+    citing = f' · {len(citing)} citing {citing[0]}' if citing else ''  # name already escaped
     controls = ('<div class="controls" data-panel-controls hidden>'
+                '<button type="button" data-download disabled title="Saves the PDFs of the checked papers '
+                'in a folder chosen once (Chrome); Alt-click to choose another folder">Download selected</button>'
                 '<button type="button" data-open="true">Expand all</button>'
                 '<button type="button" data-open="false">Collapse all</button></div>') if count else '<div></div>'
-    return ('<main>\n<div class="section-header"><h2>New papers</h2>'
-            f'<span class="section-count">{count} paper{"" if count == 1 else "s"}</span>'
+    return ('<main>\n<div class="section-header">'
+            f'<h2>{count} paper{"" if count == 1 else "s"}{citing}</h2>'
+            '<span class="download-status" role="status"></span>'
             + controls + '</div>\n')
 
 
@@ -459,6 +470,84 @@ SEARCH_SCRIPT = """(() => {
   document.addEventListener('DOMContentLoaded', () => {
     const controls = document.querySelector('[data-panel-controls]');
     if (controls) controls.hidden = false;
+    for (const article of document.querySelectorAll('main > article')) {
+      const title = article.querySelector('.paper-title');
+      if (!article.querySelector('a[data-filename]') || !title) continue;
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.className = 'pick';
+      box.setAttribute('aria-label', 'Select for download: ' + title.firstChild.textContent);
+      article.prepend(box);
+    }
+  });
+  // Download selected: the PDFs of the checked papers, named as by the PDF link, in a
+  // folder chosen once and remembered by the browser (Chrome); elsewhere, the usual
+  // download folder of the browser.
+  const button = () => document.querySelector('[data-download]');
+  const checked = () => [...document.querySelectorAll('input.pick:checked')];
+  const count = () => {
+    const n = checked().length;
+    button().disabled = !n;
+    button().textContent = n ? 'Download ' + n + ' selected' : 'Download selected';
+  };
+  document.addEventListener('change', event => { if (event.target.matches('input.pick')) count(); });
+  const store = (mode, action) => new Promise((resolve, reject) => {
+    const open = indexedDB.open('amw', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('folders');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const request = action(open.result.transaction('folders', mode).objectStore('folders'));
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    };
+  });
+  const folder = async choose => {
+    let dir = choose ? null : await store('readonly', s => s.get('pdf')).catch(() => null);
+    if (dir && await dir.requestPermission({mode: 'readwrite'}) !== 'granted') dir = null;
+    if (!dir) {
+      dir = await showDirectoryPicker({id: 'amw-pdf', mode: 'readwrite', startIn: 'documents'});
+      await store('readwrite', s => s.put(dir, 'pdf')).catch(() => {});
+    }
+    return dir;
+  };
+  document.addEventListener('click', async event => {
+    if (!event.target.closest('[data-download]') || button().disabled) return;
+    const status = document.querySelector('.download-status');
+    let dir = null;
+    if (window.showDirectoryPicker) {
+      try { dir = await folder(event.altKey); } catch { return; }
+    }
+    const boxes = checked();
+    let done = 0, failed = 0;
+    button().disabled = true;
+    for (const box of boxes) {
+      const link = box.closest('article').querySelector('a[data-filename]');
+      status.textContent = 'Downloading ' + (done + failed + 1) + ' of ' + boxes.length + '…';
+      try {
+        const response = await fetch(link.href, {credentials: 'omit'});
+        if (!response.ok || !response.headers.get('content-type')?.startsWith('application/pdf')) throw 0;
+        const blob = await response.blob();
+        if (dir) {
+          const file = await (await dir.getFileHandle(link.dataset.filename, {create: true})).createWritable();
+          await file.write(blob);
+          await file.close();
+        } else {
+          const url = URL.createObjectURL(blob), save = document.createElement('a');
+          save.href = url;
+          save.download = link.dataset.filename;
+          document.body.append(save);
+          save.click();
+          save.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+        }
+        box.checked = false;
+        done++;
+      } catch {
+        failed++;
+      }
+    }
+    status.textContent = done + ' saved' + (dir ? ' in ' + dir.name : '') + (failed ? ', ' + failed + ' unavailable' : '') + '.';
+    count();
   });
   const query = new URLSearchParams(location.search).get('q');
   if (query) document.addEventListener('DOMContentLoaded', () => { input.value = query; filter(); });

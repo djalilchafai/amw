@@ -141,8 +141,15 @@ class PublicationTest(unittest.TestCase):
         home = (self.output / "index.html").read_text()
         papers = home.count("<article")
         self.assertEqual(home.count('<div class="section-header">'), 1)
-        self.assertIn(f'<h2>New papers</h2><span class="section-count">{papers} paper', home)
+        self.assertIn(f'<div class="section-header"><h2>{papers} paper', home)
         self.assertIn("data-panel-controls hidden", home)
+        self.assertIn('<button type="button" data-download disabled', home)
+
+    def test_the_line_above_the_papers_counts_those_citing_the_author(self):
+        page = ('<main>\n<article>a<strong class="meta" title="x">Cites Ana B (2)</strong></article>'
+                '<article>b</article><article>c<strong class="meta">Cites Ana B (1)</strong></article>')
+        self.assertIn("<h2>3 papers · 2 citing Ana B</h2>", site_output.section_header(page))
+        self.assertIn("<h2>1 paper</h2>", site_output.section_header("<article>a</article>"))
 
     def test_old_pages_follow_the_current_header_and_style(self):
         self.publish([entry(CATEGORIES[1], "2026-12-15")])
