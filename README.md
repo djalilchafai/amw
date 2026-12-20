@@ -54,8 +54,8 @@ command fails and names the author.
 ## Papers that cite you
 
 With `my_author_id`, your own arXiv author identifier, each selected paper that
-cites one of your papers shows “Cites Your Name (2)”, with the number of your
-papers that it cites. Hover over this mark to read their titles.
+cites one of your papers shows “Citation”; hover over this mark to read the titles of
+your papers that it cites. The line above the papers gives how many have one.
 
 At each run, AMW reads the list of your papers on arXiv, then the HTML version
 of each selected paper on arXiv, with one request per paper. One of your papers

@@ -300,6 +300,8 @@ def listing(output_dir, days, generated):
                 heading="Archives", generated=generated)
 
 
+# The mark of a paper that cites the author (before 2026-12-20: "Cites Name (n)").
+CITATION = re.compile(r'(<strong class="meta"[^>]*>)(?:Citation|Cites .*? \(\d+\))</strong>', re.S)
 SECTION = re.compile(r'<main>\n(?:<div class="section-header">.*?</div></div>\n)?', re.S)
 
 
@@ -307,8 +309,8 @@ def section_header(text):
     """The line above the papers of an edition, counted in its page, with the papers
     that cite the watched author, if any."""
     count = text.count('<article')
-    citing = re.findall(r'<strong class="meta"[^>]*>Cites (.*?) \(\d+\)</strong>', text)
-    citing = f' · {len(citing)} citing {citing[0]}' if citing else ''  # name already escaped
+    citing = len(CITATION.findall(text))
+    citing = f' · {citing} with a citation' if citing else ''
     controls = ('<div class="controls" data-panel-controls hidden>'
                 '<button type="button" data-download disabled title="Saves the PDFs of the checked papers '
                 'in a folder chosen once (Chrome); Alt-click to choose another folder">Download selected</button>'
@@ -342,6 +344,7 @@ def refresh_pages(output_dir):
                          updated, count=1, flags=re.S)
         if options.get("day"):
             updated = SECTION.sub(lambda _: section_header(text), updated, count=1)
+            updated = CITATION.sub(r"\1Citation</strong>", updated)
         generated = GENERATED.search(text)
         updated = re.sub(r"</main>\n(?:<footer>.*?</footer>\n)?",
                          lambda _: f"</main>\n{footer(generated and generated[1])}\n",
@@ -388,8 +391,7 @@ def paper_html(paper):
         cites = '\n<span class="meta">Citations not checked</span>'
     elif paper.get("cites"):
         cited = html.escape("\n".join(paper["cites"]))
-        cites = (f'\n<strong class="meta" title="{cited}">Cites '
-                 f'{html.escape(paper["cited_author"])} ({len(paper["cites"])})</strong>')
+        cites = f'\n<strong class="meta" title="{cited}">Citation</strong>'
     score = f'{paper["score"]}/5'
     if paper["score"] >= 4:
         score = f"<strong>{score}</strong>"
