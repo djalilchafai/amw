@@ -5,6 +5,9 @@ submissions and cross-listings by relevance to your keywords and puts papers by
 followed authors first. It publishes a static HTML page each day, with a dated
 archive.
 
+AIM, AMW and TCW, three sister watch sites, are presented in
+[this blog post](https://djalil.chafai.net/blog/2026/12/20/aim-amw-tcw/).
+
 ![AMW edition built from the fictional example settings](docs/screenshot.png)
 
 AMW requires Python 3.11 or later on a Unix-like system. It uses only the
