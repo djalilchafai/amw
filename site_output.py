@@ -148,7 +148,42 @@ document.addEventListener("click", async (event) => {
 """
 
 
-def page(title, heading, body, navigation, has_papers=False, home="./", edition=False):
+# Sister watch sites, linked from the header when they are published next to
+# this one (same parent directory); nothing is shown when none is found.
+WATCH_SITES = (("aim", "AIM", "AI & Maths Watch"), ("amw", "AMW", "arXiv Math Watch"),
+               ("tcw", "TCW", "Tau Ceti Watch"))
+WATCH_SITES_SPAN = re.compile(r'<span class="watch-sites">.*?</span>\n?')
+
+
+def watch_sites(output_dir, prefix):
+    """Links to the sister sites found next to output_dir; prefix leads from a page to its parent."""
+    found = {name for name, _, _ in WATCH_SITES
+             if name != "amw" and (output_dir.parent / name / "index.html").is_file()}
+    if not found:
+        return ""
+    links = [(f'<strong title="{html.escape(title)}">{label}</strong>' if name == "amw"
+              else f'<a href="{prefix}{name}/" title="{html.escape(title)}">{label}</a>')
+             for name, label, title in WATCH_SITES if name == "amw" or name in found]
+    return '<span class="watch-sites">' + " · ".join(links) + "</span>\n"
+
+
+def refresh_watch_sites(output_dir):
+    """Bring the sister-site links of every saved page up to date, archives included.
+
+    The links have no style of their own: a page keeps the style it was written with."""
+    pages = [(output_dir / "index.html", "../")]
+    pages += [(path, "../../") for path in sorted((output_dir / "archives").glob("*.html"))]
+    for path, prefix in pages:
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        updated = WATCH_SITES_SPAN.sub("", text, count=1).replace(
+            '<a class="repo-link"', watch_sites(output_dir, prefix) + '<a class="repo-link"', 1)
+        if updated != text:
+            write_page(path, updated)
+
+
+def page(title, heading, body, navigation, has_papers=False, home="./", edition=False, sites=""):
     script = f"<script>{PAPER_SCRIPT}</script>" if has_papers else ""
     mathjax = MATHJAX if has_papers else ""
     edition_heading = f'<h2 class="edition-heading">{heading}</h2>\n' if edition else ""
@@ -167,7 +202,7 @@ def page(title, heading, body, navigation, has_papers=False, home="./", edition=
 <nav aria-label="Navigation">
 <h1><a href="{home}">arXiv Math Watch</a></h1>
 {edition_heading}<div class="nav-links">{navigation}</div>
-<a class="repo-link" href="https://github.com/djalilchafai/amw">GitHub</a>
+{sites}<a class="repo-link" href="https://github.com/djalilchafai/amw">GitHub</a>
 </nav>
 </header>
 <main>
@@ -252,6 +287,9 @@ def publish(output_dir, fetch_entries, select_papers):
             fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
             raise RuntimeError("another AMW publication is in progress") from error
+        # Saved pages follow the sister sites even when no edition is published.
+        refresh_watch_sites(output_dir)
+        top, deep = watch_sites(output_dir, "../"), watch_sites(output_dir, "../../")
 
         entries, failed = fetch_entries()
         if failed:
@@ -289,7 +327,7 @@ def publish(output_dir, fetch_entries, select_papers):
         heading = f'Edition for <time datetime="{day}">{day}</time>'
         write_page(archives / f"{day}.html", page(
             day, heading, body, archive_navigation(previous=previous),
-            has_papers=bool(papers), home="../", edition=True))
+            has_papers=bool(papers), home="../", edition=True, sites=deep))
         if previous:
             path = archives / f"{previous}.html"
             older = ordered_days[2] if len(ordered_days) > 2 else None
@@ -302,12 +340,12 @@ def publish(output_dir, fetch_entries, select_papers):
         write_page(archives / "index.html", page(
             "Archives", "Archives", f"<ul>{listing}</ul>",
             '<a class="nav-arrow" href="../" aria-label="Latest edition" '
-            'title="Latest edition">↑</a>', home="../"))
+            'title="Latest edition">↑</a>', home="../", sites=deep))
         write_page(output_dir / "index.html", page(
             day, heading, body, f'<a href="archives/{day}.html">Permalink</a>'
                                '<a href="archives/">Archives</a>'
                                + edition_pager(previous=previous, prefix="archives/"),
-            has_papers=bool(papers), edition=True))
+            has_papers=bool(papers), edition=True, sites=top))
         print(f"Published the {day} edition to {output_dir} ({len(papers)} papers).")
     finally:
         os.close(directory)

@@ -101,6 +101,26 @@ class PublicationTest(unittest.TestCase):
         self.assertEqual(positions, sorted(positions))
         self.assertIn('<p class="abstract" id="abstract-2612.00001" hidden>A &lt; B</p>', archive)
 
+    def test_sister_sites_are_linked_only_when_found_next_to_the_output(self):
+        self.publish([entry(CATEGORIES[1], "2026-12-15")])
+        self.assertNotIn('<span class="watch-sites"', (self.output / "index.html").read_text())
+        (self.output.parent / "tcw").mkdir()
+        (self.output.parent / "tcw/index.html").write_text("")
+        import datetime as dt
+        with patch("site_output.today", return_value=dt.date(2026, 12, 19)):  # Saturday
+            self.publish([])  # nothing published, but the saved pages are updated
+        for path, prefix in (("index.html", "../"), ("archives/index.html", "../../"),
+                             ("archives/2026-12-15.html", "../../")):
+            text = (self.output / path).read_text()
+            self.assertEqual(text.count('<span class="watch-sites">'), 1)
+            self.assertIn(f'<a href="{prefix}tcw/" title="Tau Ceti Watch">TCW</a>', text)
+            self.assertIn('<strong title="arXiv Math Watch">AMW</strong>', text)
+            self.assertNotIn("aim/", text)
+        (self.output.parent / "tcw/index.html").unlink()
+        self.publish([entry(CATEGORIES[1], "2026-12-16")])
+        for path in self.output.rglob("*.html"):
+            self.assertNotIn('<span class="watch-sites"', path.read_text())
+
     def test_incomplete_or_stale_feed_preserves_latest_edition(self):
         self.publish([entry(CATEGORIES[1], "2026-12-16")])
         home = self.output / "index.html"

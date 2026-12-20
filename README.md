@@ -137,6 +137,12 @@ fails when the feeds are empty on a weekday: arXiv rebuilds them shortly after
 midnight in New York, so run the command later than that (an arXiv holiday
 gives the same failure). Empty feeds are normal on Saturdays and Sundays.
 
+When the sister watch sites [AIM](https://github.com/djalilchafai/aim) or
+[TCW](https://github.com/djalilchafai/tcw) are published next to `output_dir`
+(`../aim/index.html`, `../tcw/index.html`), every page links to them; otherwise
+nothing is shown. Each run, even one that publishes nothing, brings these links
+up to date in all saved pages.
+
 Higher-scoring titles are darker and have a longer filled bar beside them.
 Hover over a title or focus it with the keyboard to see its score out of 5.
 With `my_author_id`, a paper that cites you says so after its categories.
