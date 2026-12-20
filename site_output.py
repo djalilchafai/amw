@@ -37,34 +37,35 @@ body { max-width: 1238px; margin: auto; padding: 0 24px 2rem; font: 1rem/1.5 sys
 header { border-bottom: 2px solid #29554b; }
 header > nav { min-height: 56px; flex-wrap: nowrap; }
 header h1, .edition-date { white-space: nowrap; }
-/* Header, as in AIM and TCW: name and date; the site's links; the sister sites. */
-nav, .nav-links { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem 1rem; }
-.edition-date, .nav-links { color: #53625a; font-size: .9rem; }
-.nav-links { margin-left: auto; min-width: 0; justify-content: flex-end; }
-.nav-links a { color: inherit; text-decoration: none; }
-.nav-links a:hover { color: #1a584a; text-decoration: underline; }
-/* Sister sites: same width, height and font in AIM, AMW and TCW, so that each
-   label stays under the mouse from one site to the next. */
+/* Header, as in AIM and TCW: name and date; search, all editions, previous and next;
+   the sister sites. The tools and the sister sites have the same size and place on
+   the three sites, so that the mouse need not move from one site to the next. */
+[hidden] { display: none !important; }
+nav { display: flex; align-items: center; gap: 12px; }
+.edition-date { color: #53625a; font-size: .9rem; }
 html { scrollbar-gutter: stable; }
+.site-tools { display: flex; align-items: center; gap: 12px; margin: 12px 0 0 auto; align-self: flex-start; }
+.site-search input { box-sizing: border-box; width: clamp(120px, calc(100vw - 700px), 260px); height: 32px;
+                     margin: 0; padding: 5px 10px; border: 1px solid #b3c2b9; border-radius: 5px;
+                     background: #fffdf8; color: #202b29; font: 14px/20px system-ui, sans-serif; }
+.edition-pager { display: flex; gap: 6px; }
+.nav-arrow { display: inline-grid; place-items: center; box-sizing: border-box; width: 38px; height: 32px;
+             border: 1px solid #b3c2b9; border-radius: 5px; background: #e8eee8; color: #1a584a;
+             font: 18px/1 system-ui, sans-serif; text-decoration: none; }
+a.nav-arrow:hover { background: #dce8df; }
+.nav-arrow[aria-disabled] { color: #53625a; background: transparent; border-color: #c8d1c9; }
+.nav-arrow[aria-current] { background: #dce8df; color: #202b29; }
 .watch-sites { display: flex; align-items: center; gap: 2px; margin: 14px 0 0 16px; padding-left: 12px;
-               align-self: flex-start;
-               border-left: 1px solid #c8d1c9; font: 500 14px/20px system-ui, sans-serif;
+               align-self: flex-start; border-left: 1px solid #c8d1c9; font: 500 14px/20px system-ui, sans-serif;
                letter-spacing: 0; white-space: nowrap; }
 .watch-sites > * { padding: 4px 8px; border-radius: 5px; color: #40564e; text-decoration: none; }
 .watch-sites a:hover { background: #dce8df; color: #1a584a; }
 .watch-sites [aria-current] { background: #e8eee8; color: #202b29; }
-/* Navigation buttons, the same in AIM and AMW. */
-.edition-pager { display: inline-flex; gap: .35rem; }
-.nav-arrow { display: inline-grid; place-items: center; min-width: 2.35rem; min-height: 2rem;
-             border: 1px solid #b3c2b9; border-radius: .3rem; background: #e8eee8;
-             font-size: 1.15rem; }
-.nav-links a.nav-arrow { color: #1a584a; }
-.nav-links a.nav-arrow:hover { background: #dce8df; text-decoration: none; }
-.nav-arrow[aria-disabled] { color: #53625a; background: transparent; border-color: #c8d1c9; }
-@media (max-width: 720px) {
+@media (max-width: 820px) {
     header > nav { flex-wrap: wrap; padding-bottom: .5rem; }
     .watch-sites { order: 1; margin-left: auto; }
-    .nav-links { order: 2; flex-basis: 100%; margin-left: 0; }
+    .site-tools { order: 2; flex-basis: 100%; margin: 0; justify-content: flex-end; }
+    .site-search { flex: 1; } .site-search input { width: 100%; }
 }
 h1, h2, h3 { font-family: Georgia, serif; line-height: 1.2; }
 h1 { font-size: 1.25rem; margin: 0; }
@@ -208,24 +209,21 @@ def header(output_dir, days, day=None, latest=False):
     in every page, so that old archives follow the current layout and neighbours."""
     if latest:
         home, prefix = "./", "../"
-        previous = days[1] if len(days) > 1 else None
-        navigation = (f'<a href="archives/{day}.html">Permalink</a><a href="archives/">Archives</a>'
-                      + edition_pager(previous=previous, prefix="archives/"))
+        tools = site_tools("archives/", previous=days[1] if len(days) > 1 else None, prefix="archives/")
     elif day:
         home, prefix = "../", "../../"
         index = days.index(day)
-        navigation = archive_navigation(previous=days[index + 1] if index + 1 < len(days) else None,
-                                        following=days[index - 1] if index > 0 else None)
+        tools = site_tools("./", previous=days[index + 1] if index + 1 < len(days) else None,
+                           following=days[index - 1] if index > 0 else None)
     else:
         home, prefix = "../", "../../"
-        navigation = ('<a class="nav-arrow" href="../" aria-label="Latest edition" '
-                      'title="Latest edition">↑</a>')
+        tools = site_tools(None)
     date = (f'<time class="edition-date" datetime="{day}">{english_date(day)}</time>\n'
             if day else "")
     return f"""<header>
 <nav aria-label="Navigation">
 <h1><a href="{home}">arXiv Math Watch</a></h1>
-{date}<div class="nav-links">{navigation}</div>
+{date}{tools}
 {watch_sites(output_dir, prefix)}
 </nav>
 </header>"""
@@ -310,24 +308,41 @@ def paper_html(paper):
 </article>"""
 
 
-def edition_pager(previous=None, following=None, prefix=""):
+def site_tools(up, previous=None, following=None, prefix=""):
+    """Search, previous and next edition, all editions (up, None on the listing itself).
+
+    The search filters the papers of the page, or the dates of the listing, without any
+    request; the script lives in the header, which every run rebuilds in every page."""
     links = []
-    for neighbor, label, triangle, relation in ((previous, "Previous edition", "◀", "prev"),
-                                                (following, "Next edition", "▶", "next")):
-        if neighbor:
-            links.append(f'<a class="nav-arrow" href="{prefix}{neighbor}.html" rel="{relation}" '
-                         f'aria-label="{label}" title="{label}">{triangle}</a>')
-        else:
-            links.append(f'<span class="nav-arrow" aria-disabled="true" '
-                         f'aria-label="{label} unavailable" title="{label} unavailable">'
-                         f'{triangle}</span>')
-    return ('<span class="edition-pager" role="group" aria-label="Browse editions">'
-            + "".join(links) + "</span>")
+    if up is None:
+        up_link = '<span class="nav-arrow" aria-current="page" title="All editions">▲</span>'
+    else:
+        up_link = f'<a class="nav-arrow" href="{up}" aria-label="All editions" title="All editions">▲</a>'
+        for neighbor, label, triangle, relation in ((previous, "Previous edition", "◀", "prev"),
+                                                    (following, "Next edition", "▶", "next")):
+            if neighbor:
+                links.append(f'<a class="nav-arrow" href="{prefix}{neighbor}.html" rel="{relation}" '
+                             f'aria-label="{label}" title="{label}">{triangle}</a>')
+            else:
+                links.append(f'<span class="nav-arrow" aria-disabled="true" '
+                             f'aria-label="{label} unavailable" title="{label} unavailable">'
+                             f'{triangle}</span>')
+    return ('<div class="site-tools"><div class="site-search" hidden>'
+            '<input type="search" aria-label="Find in this page" placeholder="Title, author or keyword…">'
+            '</div><span class="edition-pager" role="group" aria-label="Browse editions">'
+            + "".join(links) + up_link + "</span></div>\n<script>" + SEARCH_SCRIPT + "</script>")
 
 
-def archive_navigation(previous=None, following=None):
-    return ('<a class="nav-arrow" href="./" aria-label="All editions" '
-            'title="All editions">↑</a>' + edition_pager(previous, following))
+SEARCH_SCRIPT = """(() => {
+  const box = document.querySelector('.site-search');
+  const fold = text => text.normalize('NFD').replace(/\\p{M}/gu, '').toLowerCase();
+  box.hidden = false;
+  box.querySelector('input').addEventListener('input', event => {
+    const terms = fold(event.target.value).split(/\\s+/).filter(Boolean);
+    for (const item of document.querySelectorAll('main > article, main li'))
+      item.hidden = !terms.every(term => fold(item.textContent).includes(term));
+  });
+})();"""
 
 
 def write_page(path, content):

@@ -71,7 +71,9 @@ class PublicationTest(unittest.TestCase):
         for category in CATEGORIES:
             self.assertIn(category, archive)
         self.assertNotIn("example.Out", archive)
-        self.assertIn('href="archives/2026-12-16.html"', home)
+        self.assertIn('href="archives/" aria-label="All editions" title="All editions">▲</a>', home)
+        self.assertNotIn('Permalink', home)
+        self.assertIn('placeholder="Title, author or keyword…"', home)
         self.assertIn('<nav aria-label="Navigation">\n<h1><a href="../">arXiv Math Watch</a>', archive)
         self.assertIn('href="./" aria-label="All editions"', archive)
         self.assertIn('href="2026-12-16.html" rel="next"', archive)
