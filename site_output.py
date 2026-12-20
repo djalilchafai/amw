@@ -258,6 +258,23 @@ def footer(generated=None):
             f'Source code on GitHub</a>{stamp}</p></footer>')
 
 
+PAPER_TITLE = re.compile(r'<span class="paper-title"[^>]*>(.*?)<span class="paper-score"', re.S)
+PAPER_AUTHORS = re.compile(r'</h3>\n<p>(.*?)</p>', re.S)
+
+
+def listing(output_dir, days, generated):
+    """archives/index.html: every edition, with the titles and authors of its papers,
+    read in its saved page, for the search across editions."""
+    items = []
+    for day in days:
+        text = (output_dir / "archives" / f"{day}.html").read_text(encoding="utf-8")
+        words = " ".join(PAPER_TITLE.findall(text) + PAPER_AUTHORS.findall(text))
+        words = html.escape(html.unescape(re.sub(r"<[^>]+>", " ", words)), quote=True)
+        items.append(f'<li data-search="{words}"><a href="{day}.html">{english_date(day)}</a></li>')
+    return page("Archives", header(output_dir, days), "<ul>" + "\n".join(items) + "</ul>",
+                heading="Archives", generated=generated)
+
+
 def refresh_pages(output_dir):
     """Rebuild the style, header and footer of every saved page; the rest is left untouched."""
     days = saved_days(output_dir)
@@ -268,6 +285,12 @@ def refresh_pages(output_dir):
         if not path.is_file() or (options.get("latest") and not days):
             continue
         text = path.read_text(encoding="utf-8")
+        if path.name == "index.html" and path.parent.name == "archives":
+            generated = GENERATED.search(text)
+            updated = listing(output_dir, days, generated and generated[1])
+            if updated != text:
+                write_page(path, updated)
+            continue
         updated = re.sub(r"<style>.*?</style>", lambda _: f"<style>{STYLE}</style>", text, count=1, flags=re.S)
         updated = re.sub(r"<header>.*?</header>", lambda _: header(output_dir, days, **options),
                          updated, count=1, flags=re.S)
@@ -354,21 +377,38 @@ def site_tools(up, previous=None, following=None, prefix=""):
             links.append(f'<span class="nav-arrow" aria-disabled="true" '
                          f'aria-label="{label} unavailable" title="{label} unavailable">'
                          f'{triangle}</span>')
-    return ('<div class="site-tools"><div class="site-search" hidden>'
+    every = (f' data-all="{up}" title="Filters this page; Enter searches every edition"' if up
+             else ' title="Searches every edition, by title and author"')
+    return (f'<div class="site-tools"><div class="site-search"{every} hidden>'
             '<input type="search" aria-label="Find in this page" placeholder="Title, author or keyword…">'
             '</div><span class="edition-pager" role="group" aria-label="Browse editions">'
             + "".join(links) + "</span></div>\n<script>" + SEARCH_SCRIPT + "</script>")
 
 
 SEARCH_SCRIPT = """(() => {
-  const box = document.querySelector('.site-search');
+  // Typing filters this page (papers, or editions in the listing, whose data-search
+  // holds their titles and authors); Enter opens the listing filtered the same way;
+  // ?q= in the address applies a search on arrival, and the listing passes it on.
+  const box = document.querySelector('.site-search'), input = box.querySelector('input');
   const fold = text => text.normalize('NFD').replace(/\\p{M}/gu, '').toLowerCase();
+  const filter = () => {
+    const terms = fold(input.value).split(/\\s+/).filter(Boolean);
+    const query = input.value.trim() ? '?q=' + encodeURIComponent(input.value.trim()) : '';
+    for (const item of document.querySelectorAll('main > article, main li')) {
+      const text = fold((item.dataset.search || '') + ' ' + item.textContent);
+      item.hidden = !terms.every(term => text.includes(term));
+      const link = item.dataset.search !== undefined && item.querySelector('a');
+      if (link) link.search = query;
+    }
+  };
   box.hidden = false;
-  box.querySelector('input').addEventListener('input', event => {
-    const terms = fold(event.target.value).split(/\\s+/).filter(Boolean);
-    for (const item of document.querySelectorAll('main > article, main li'))
-      item.hidden = !terms.every(term => fold(item.textContent).includes(term));
+  input.addEventListener('input', filter);
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && box.dataset.all && input.value.trim())
+      location.href = box.dataset.all + '?q=' + encodeURIComponent(input.value.trim());
   });
+  const query = new URLSearchParams(location.search).get('q');
+  if (query) document.addEventListener('DOMContentLoaded', () => { input.value = query; filter(); });
 })();"""
 
 
@@ -424,12 +464,10 @@ def publish(output_dir, fetch_entries, select_papers):
         body = "\n".join(map(paper_html, papers)) or "<p>No papers selected for this edition.</p>"
         archives.mkdir(exist_ok=True)
         days = sorted(set(days) | {day}, reverse=True)
-        listing = "\n".join(f'<li><a href="{date}.html">{english_date(date)}</a></li>' for date in days)
         generated = generated_now()
         write_page(archives / f"{day}.html", page(day, header(output_dir, days, day=day), body,
                                                    has_papers=bool(papers), generated=generated))
-        write_page(archives / "index.html", page("Archives", header(output_dir, days), f"<ul>{listing}</ul>",
-                                                  heading="Archives", generated=generated))
+        write_page(archives / "index.html", listing(output_dir, days, generated))
         write_page(output_dir / "index.html", page(day, header(output_dir, days, day=day, latest=True),
                                                     body, has_papers=bool(papers), generated=generated))
         # The previous edition gains its link to this one.

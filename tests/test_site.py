@@ -124,6 +124,16 @@ class PublicationTest(unittest.TestCase):
         for path in self.output.rglob("*.html"):
             self.assertNotIn('<div class="watch-sites"', path.read_text())
 
+    def test_the_listing_holds_titles_and_authors_for_the_search_across_editions(self):
+        self.publish([entry(CATEGORIES[1], "2026-12-15")])
+        self.publish([entry(CATEGORIES[1], "2026-12-16", 6)])
+        listing = (self.output / "archives/index.html").read_text()
+        self.assertIn('<li data-search="Sample topic &amp; test subject &lt;script&gt; '
+                      'Émile de la Vallée, Léa Rivière"><a href="2026-12-16.html">16 Dec 2026</a></li>', listing)
+        self.assertIn('data-all="archives/"', (self.output / "index.html").read_text())
+        self.assertIn('data-all="./"', (self.output / "archives/2026-12-15.html").read_text())
+        self.assertNotIn("data-all", listing.split("<script>", 1)[0].split("<header>", 1)[1])
+
     def test_old_pages_follow_the_current_header_and_style(self):
         self.publish([entry(CATEGORIES[1], "2026-12-15")])
         path = self.output / "archives/2026-12-15.html"
