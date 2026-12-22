@@ -126,6 +126,9 @@ mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; }
 footer { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid #c8d1c9; color: #53625a; font-size: 12px; }
 footer p { margin: 0; }
 .intro { margin: 14px 0 4px; color: #40564e; font-size: 14.5px; line-height: 1.55; }
+/* Why no new edition came today, on the latest page until the next edition. */
+.notice { margin: 8px 0; padding: 6px 10px; border-left: 3px solid #b3c2b9; background: #f7f5ef;
+          color: #40564e; font-size: 13.5px; line-height: 1.5; }
 /* The line above the papers, as in AIM: their number, and buttons for the papers. */
 .section-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0 8px; }
 .section-header h2 { margin: 0; font: 400 13px/1.4 system-ui, sans-serif; color: #40564e; }
@@ -572,6 +575,27 @@ SEARCH_SCRIPT = """(() => {
 })();"""
 
 
+NOTICE = re.compile(r'<p class="notice"[^>]*>.*?</p>\n', re.S)
+
+
+def set_notice(output_dir, reason):
+    """Say on the latest page why no new edition came today (reason), or remove the
+    notice (reason None). A new edition replaces the page, and the notice with it."""
+    path = output_dir / "index.html"
+    if not path.is_file():
+        return
+    text = path.read_text(encoding="utf-8")
+    updated = NOTICE.sub("", text)
+    if reason:
+        now = dt.datetime.now().astimezone()
+        line = (f"No new edition on {english_date(now.date().isoformat())} "
+                f"(checked at {now:%H:%M %Z}): {reason}")
+        updated = updated.replace("\n<main>\n", f'\n<p class="notice" role="status">'
+                                  f'{html.escape(line, quote=False)}</p>\n<main>\n', 1)
+    if updated != text:
+        write_page(path, updated)
+
+
 def write_page(path, content):
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
                                      prefix=f".{path.name}.", delete=False) as file:
@@ -598,7 +622,10 @@ def publish(output_dir, fetch_entries, select_papers):
 
         entries, failed = fetch_entries()
         if failed:
-            raise RuntimeError(f"edition not published due to incomplete feeds: {', '.join(failed)}")
+            set_notice(output_dir, "arXiv's feeds could not be read in full: " + "; ".join(failed)
+                       + ". The edition was withheld rather than published incomplete; "
+                       "the latest edition is shown below.")
+            raise RuntimeError(f"edition not published due to incomplete feeds: {'; '.join(failed)}")
 
         atom = "{http://www.w3.org/2005/Atom}"
         dated_entries = [(entry.findtext(f"{atom}published", "")[:10], entry) for entry in entries]
@@ -608,8 +635,12 @@ def publish(output_dir, fetch_entries, select_papers):
             # feed is then normal. On other days it has not been rebuilt yet (run later)
             # or arXiv is on holiday: report it.
             if today().weekday() < 5:
+                set_notice(output_dir, "arXiv's feeds hold no announcement yet (arXiv holiday, "
+                           "or feeds not rebuilt yet). The latest edition is shown below.")
                 raise RuntimeError("no dated edition in the arXiv feeds "
                                    "(feed not rebuilt yet, or arXiv holiday)")
+            set_notice(output_dir, "arXiv makes no announcements on Saturdays and Sundays. "
+                       "The latest edition is shown below.")
             print("No dated edition found in the arXiv feeds (weekend).")
             return
         day = dt.date.fromisoformat(max(dates)).isoformat()
@@ -617,6 +648,8 @@ def publish(output_dir, fetch_entries, select_papers):
         archives = output_dir / "archives"
         days = saved_days(output_dir)
         if days and day < days[0]:
+            set_notice(output_dir, f"arXiv's feeds still hold an older edition ({day}). "
+                       "The latest edition is shown below.")
             print(f"The received edition ({day}) is older than the latest archive ({days[0]}).")
             return
 

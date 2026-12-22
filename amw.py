@@ -458,12 +458,13 @@ def mark_citations(papers, rules):
 def fetch_entries():
     """Return unique entries from all archives, together with failed archives.
 
-    Warn when an archive cannot be read or its feed is truncated.
+    Warn when an archive cannot be read or its feed is truncated; each failed archive
+    comes with its reason, e.g. "cs (feed truncated at arXiv's limit of 2000 entries)".
     """
     entries, seen, failed = [], set(), []
     for i, archive in enumerate(ARCHIVES):
         if time.monotonic() > DEADLINE:
-            failed.append(archive)
+            failed.append(f"{archive} (not read: time limit reached)")
             continue
         if i:
             time.sleep(MIN_RETRY_DELAY)
@@ -471,13 +472,13 @@ def fetch_entries():
             root = ET.fromstring(fetch_arxiv(feed_url(archive)))
         except (RuntimeError, OSError, ET.ParseError) as e:  # OSError includes URLError and timeouts.
             print(f"Warning: skipped archive {archive} ({e}).", file=sys.stderr)
-            failed.append(archive)
+            failed.append(f"{archive} (feed unreadable: {e})")
             continue
         feed_entries = root.findall("a:entry", NS)
         if len(feed_entries) >= FEED_CAP:
             print(f"Warning: feed {archive} was truncated at {FEED_CAP} entries.",
                   file=sys.stderr)
-            failed.append(archive)
+            failed.append(f"{archive} (feed truncated at arXiv's limit of {FEED_CAP} entries)")
         for entry in feed_entries:
             eid = entry.findtext("a:id", default="", namespaces=NS)
             if eid not in seen:

@@ -173,12 +173,20 @@ class PublicationTest(unittest.TestCase):
     def test_incomplete_or_stale_feed_preserves_latest_edition(self):
         self.publish([entry(CATEGORIES[1], "2026-12-16")])
         home = self.output / "index.html"
-        previous = home.read_bytes()
-        with self.assertRaisesRegex(RuntimeError, "incomplete feeds"):
-            self.publish([entry(CATEGORIES[1], "2026-12-17")], ["math"])
-        self.publish([entry(CATEGORIES[1], "2026-12-15")])
-        self.assertEqual(home.read_bytes(), previous)
+        previous = home.read_text()
+        with self.assertRaisesRegex(RuntimeError, r"incomplete feeds: math \(feed truncated\)"):
+            self.publish([entry(CATEGORIES[1], "2026-12-17")], ["math (feed truncated)"])
         self.assertFalse((self.output / "archives/2026-12-17.html").exists())
+        # The page says why no new edition came, and nothing else changes.
+        notice = re.search(r'<p class="notice" role="status">No new edition on .*?</p>\n', home.read_text())
+        self.assertIn("in full: math (feed truncated). The edition was withheld", notice[0])
+        self.assertEqual(home.read_text().replace(notice[0], ""), previous)
+        self.publish([entry(CATEGORIES[1], "2026-12-15")])
+        self.assertIn("still hold an older edition (2026-12-15)", home.read_text())
+        self.assertEqual(home.read_text().count('class="notice"'), 1)
+        # The next edition removes the notice.
+        self.publish([entry(CATEGORIES[1], "2026-12-17")])
+        self.assertNotIn('class="notice"', home.read_text())
 
     def test_empty_feed_fails_on_weekdays_only(self):
         import datetime as dt
@@ -188,6 +196,16 @@ class PublicationTest(unittest.TestCase):
         with patch("site_output.today", return_value=dt.date(2026, 12, 19)):  # Saturday
             self.publish([])
         self.assertFalse((self.output / "index.html").exists())
+        self.publish([entry(CATEGORIES[1], "2026-12-18")])
+        home = self.output / "index.html"
+        with patch("site_output.today", return_value=dt.date(2026, 12, 19)):  # Saturday
+            self.publish([])
+        self.assertIn("no announcements on Saturdays and Sundays", home.read_text())
+        with patch("site_output.today", return_value=dt.date(2026, 12, 22)):  # Tuesday
+            with self.assertRaises(RuntimeError):
+                self.publish([])
+        self.assertIn("hold no announcement yet", home.read_text())
+        self.assertEqual(home.read_text().count('class="notice"'), 1)
 
     def test_mathjax_in_published_paper_titles_and_abstracts(self):
         atom = amw.NS["a"]

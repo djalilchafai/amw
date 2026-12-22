@@ -135,7 +135,9 @@ The site contains the latest edition (`index.html`) and a dated archive
 (`archives/`). Edition dates come from the arXiv bulletin. Rerunning the same
 bulletin updates its edition. A past edition cannot be rebuilt: the arXiv
 feeds carry the current bulletin only. If a feed cannot be read or is truncated, the
-previous edition stays online and the command reports the failure. It also
+previous edition stays online, the command reports the failure, and a
+line on the latest page says why no new edition came (weekend, holiday,
+truncated or unreadable feed); the next edition removes it. It also
 fails when the feeds are empty on a weekday: arXiv rebuilds them shortly after
 midnight in New York, so run the command later than that (an arXiv holiday
 gives the same failure). Empty feeds are normal on Saturdays and Sundays.
