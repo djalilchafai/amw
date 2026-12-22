@@ -399,18 +399,29 @@ def title_words(title):
     return words if len(words.split()) >= 4 else ""
 
 
-def cited_titles(page, arxiv_id, my_papers):
+def family_name(name):
+    """The family name in "Given name Family name": every word but the first."""
+    words = name.split()
+    return " ".join(words[1:] or words)
+
+
+def cited_titles(page, arxiv_id, my_papers, family_name):
     """Return the titles of the user's papers cited in the arXiv HTML of a paper.
 
-    A paper is cited when the bibliography contains its title or its arXiv
-    identifier. Without a bibliography section, search the whole page.
+    A paper is cited when its arXiv identifier is in the bibliography, or its
+    title is in a reference that also names the user (family_name): a short
+    title can be part of another title, such as "Around the circular law" in
+    "Fluctuation around the circular law for random matrices with real entries".
+    Without a bibliography section, search the whole page as one reference.
     """
     page = page[max(page.find("ltx_bibliography"), 0):]
-    text = f" {plain_words(html.unescape(re.sub(r'<[^>]+>', ' ', page)))} "
+    references = [f" {plain_words(html.unescape(re.sub(r'<[^>]+>', ' ', item)))} "
+                  for item in re.split(r'<li[^>]*class="ltx_bibitem', page)]
+    name = f" {plain_words(family_name)} "
     return [
         title for cited_id, title, words in my_papers
         if cited_id != arxiv_id and (
-            words and f" {words} " in text
+            words and any(f" {words} " in text and name in text for text in references)
             or re.search(rf"(?<![\w.]){re.escape(cited_id)}(?!\d)", page))
     ]
 
@@ -442,7 +453,7 @@ def mark_citations(papers, rules):
             failed += 1
             continue
         paper["cites"] = cited_titles(page.decode("utf-8", "replace"), paper["id"],
-                                      rules.my_papers)
+                                      rules.my_papers, family_name(rules.me))
     if absent:
         print(f"Citations not checked for {absent} of {len(papers)} papers "
               "(no HTML version on arXiv).", file=sys.stderr)

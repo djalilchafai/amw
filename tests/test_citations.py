@@ -26,6 +26,10 @@ class CitationTests(unittest.TestCase):
         "2612.00002": '<section class="ltx_bibliography">Finite models, arXiv:2501.00002v1; '
                       "not arXiv:12501.00001 nor 2501.000019.",
         "2612.00003": '<section class="ltx_bibliography">Finite models of nothing.',
+        # The title inside another title, and the user's name in another reference.
+        "2612.00005": '<section class="ltx_bibliography"><ul><li class="ltx_bibitem">B. Other, Notes '
+                      "on categorical sample lattices: a survey of open problems.</li>"
+                      '<li class="ltx_bibitem">A. Mod&eacute;lis, Other things.</li></ul>',
         "2612.00007": "No bibliography section: A new paper about lattices, 2612.00007.",
     }
 
@@ -45,18 +49,18 @@ class CitationTests(unittest.TestCase):
             "categories": [], "bonus_categories": [], "high_keywords": [],
             "medium_keywords": [], "authors": [], "my_author_id": "modelis_a_1",
         }))
-        papers = [{"id": f"2612.{number:05}", "cites": []} for number in (1, 2, 3, 4, 7)]
+        papers = [{"id": f"2612.{number:05}", "cites": []} for number in (1, 2, 3, 4, 5, 7)]
         with patch("amw.fetch_arxiv", side_effect=self.fetch), patch("time.sleep"), \
                 patch("sys.stderr") as stderr:
             rules = amw.Selection(path)
             amw.mark_citations(papers, rules)
         self.assertEqual([paper["cites"] for paper in papers], [
             ["Ultrafilters on $\\omega$-categorical sample lattices: a survey"],
-            ["Finite models"], [], None, [],
+            ["Finite models"], [], None, [], [],
         ])
         self.assertEqual(rules.problems, [])
         self.assertEqual(papers[0]["cited_author"], "Ariane Mod\u00e9lis")
-        self.assertIn("Citations not checked for 1 of 5 papers", stderr.write.call_args_list[0][0][0])
+        self.assertIn("Citations not checked for 1 of 6 papers", stderr.write.call_args_list[0][0][0])
 
     def test_page_shows_the_cited_papers(self):
         paper = {"id": "2612.00001", "title": "T", "authors": "A", "author_names": ["A"],

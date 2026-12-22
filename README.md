@@ -62,8 +62,10 @@ your papers that it cites. The line above the papers gives how many have one.
 
 At each run, AMW reads the list of your papers on arXiv, then the HTML version
 of each selected paper on arXiv, with one request per paper. One of your papers
-is cited when the bibliography contains its arXiv identifier or its title. A
-title counts if it has at least four consecutive words outside formulas. arXiv
+is cited when the bibliography contains its arXiv identifier, or its title in a
+reference that also gives your family name (a short title can be part of
+someone else's). A title counts if it has at least four consecutive words
+outside formulas. arXiv
 has no HTML version of some papers: they show “Citations not checked”. If
 arXiv does not answer for your identifier or for a paper, the edition is
 published without these marks, then the command fails.
