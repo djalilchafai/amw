@@ -32,7 +32,7 @@ logic, with invented author names.
 | Key | Meaning |
 | --- | --- |
 | `output_dir` | Public directory for the pages. A relative path is resolved from the settings file's directory, for example `../htdocs/amw`. |
-| `categories` | arXiv categories eligible for keyword scoring. |
+| `categories` | arXiv categories eligible for keyword scoring. Only their archives are read (`math.PR` → `math`), followed authors included. |
 | `bonus_categories` | One more point for eligible papers in these categories. |
 | `high_keywords`, `medium_keywords` | The two keyword priority levels. A trailing asterisk matches a word prefix. |
 | `authors` | Followed authors, written “Given name Family name”: the first word is the given name, the rest the family name. The given name matches in full or abbreviated: “Ariane”, “A.”, not “Anna”; “J.-L.” for “Jean-Luc”. |
@@ -134,7 +134,7 @@ Set `ARXIV_CONTACT_EMAIL` to give arXiv an optional contact address.
 The site contains the latest edition (`index.html`) and a dated archive
 (`archives/`). Edition dates come from the arXiv bulletin. Rerunning the same
 bulletin updates its edition. A past edition cannot be rebuilt: the arXiv
-feeds carry the current bulletin only. If a feed cannot be read or is truncated, the
+feeds carry the current bulletin only. If a feed of the watched archives cannot be read or is truncated, the
 previous edition stays online, the command reports the failure, and a
 line on the latest page says why no new edition came (weekend, holiday,
 truncated or unreadable feed); the next edition removes it. It also

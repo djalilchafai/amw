@@ -188,6 +188,11 @@ class PublicationTest(unittest.TestCase):
         self.publish([entry(CATEGORIES[1], "2026-12-17")])
         self.assertNotIn('class="notice"', home.read_text())
 
+    def test_only_the_archives_of_the_watched_categories_are_read(self):
+        from types import SimpleNamespace
+        rules = SimpleNamespace(categories={"math.PR", "cond-mat.stat-mech"}, bonus_categories={"math-ph"})
+        self.assertEqual(amw.watched_archives(rules), ["cond-mat", "math", "math-ph"])
+
     def test_empty_feed_fails_on_weekdays_only(self):
         import datetime as dt
         with patch("site_output.today", return_value=dt.date(2026, 12, 18)):  # Friday

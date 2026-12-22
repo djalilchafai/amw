@@ -34,13 +34,9 @@ USER_AGENT = "arXiv-Math-Watch/1.0"
 if CONTACT_EMAIL:
     USER_AGENT += f" (mailto:{CONTACT_EMAIL})"
 
-# Read each archive separately to find followed authors across all subjects.
-# A combined feed is capped at 2,000 entries.
-ARCHIVES = [
-    "astro-ph", "cond-mat", "cs", "econ", "eess", "gr-qc", "hep-ex", "hep-lat",
-    "hep-ph", "hep-th", "math", "math-ph", "nlin", "nucl-ex", "nucl-th",
-    "physics", "q-bio", "q-fin", "quant-ph", "stat",
-]
+# Only the archives of the watched categories are read (math.PR -> math, cond-mat.stat-mech
+# -> cond-mat): AMW watches mathematics, and a large feed such as cs (capped by arXiv
+# at 2,000 entries) would block the edition. Followed authors are found in these archives.
 FEED_CAP = 2000
 
 
@@ -455,14 +451,19 @@ def mark_citations(papers, rules):
                       "(arXiv pages not read)")
 
 
-def fetch_entries():
+def watched_archives(rules):
+    """The arXiv archives of the watched categories, each read as one feed."""
+    return sorted({category.split(".")[0] for category in rules.categories | rules.bonus_categories})
+
+
+def fetch_entries(archives):
     """Return unique entries from all archives, together with failed archives.
 
     Warn when an archive cannot be read or its feed is truncated; each failed archive
     comes with its reason, e.g. "cs (feed truncated at arXiv's limit of 2000 entries)".
     """
     entries, seen, failed = [], set(), []
-    for i, archive in enumerate(ARCHIVES):
+    for i, archive in enumerate(archives):
         if time.monotonic() > DEADLINE:
             failed.append(f"{archive} (not read: time limit reached)")
             continue
@@ -484,7 +485,7 @@ def fetch_entries():
             if eid not in seen:
                 seen.add(eid)
                 entries.append(entry)
-    if len(failed) == len(ARCHIVES) and not entries:
+    if len(failed) == len(archives) and not entries:
         raise RuntimeError("could not read any arXiv feed")
     return entries, failed
 
@@ -591,7 +592,7 @@ def main():
             configured = Path(rules.output_dir).expanduser()
             output = config.parent / configured
         if output is None:
-            entries, failed = fetch_entries()
+            entries, failed = fetch_entries(watched_archives(rules))
             print_digest(select(entries), failed, dt.date.today().isoformat())
         else:
             from site_output import publish
@@ -599,7 +600,7 @@ def main():
             output = output.expanduser().resolve()
             if output == config or output in config.parents:
                 raise ValueError("the public output must not contain the settings file")
-            publish(output, fetch_entries, select)
+            publish(output, partial(fetch_entries, watched_archives(rules)), select)
         if rules.problems:
             raise RuntimeError("incomplete run: " + "; ".join(rules.problems))
     except (RuntimeError, OSError, ValueError) as error:
