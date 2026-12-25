@@ -1,3 +1,5 @@
+> **Moved.** AMW now lives in [watch-sites](https://github.com/djalilchafai/watch-sites/tree/main/amw), together with its sister sites, history included. This repository is archived and no longer updated.
+
 # AMW · arXiv Math Watch
 
 AMW monitors the daily arXiv announcements in mathematics. It ranks new
